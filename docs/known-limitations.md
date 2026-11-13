@@ -8,7 +8,7 @@ under "Unverified behaviour".
 
 | Blocker | Impact | Unblocks with |
 |---|---|---|
-| Docker is not installed on the development machine | PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`. The images (`backend/Dockerfile`, `frontend/Dockerfile`) and the full Compose stack have **never been built locally**; the CI `containers` job builds them and smoke-tests the stack, and stays unverified until it has run | Docker Desktop, OrbStack or Colima (for `docker compose up`) |
+| Docker is not installed on the development machine | PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`. The images (`backend/Dockerfile`, `frontend/Dockerfile`) and the full Compose stack are not built locally; the CI `containers` job builds both images and smoke-tests the Compose stack on every push (green since 2026-11-13) | Docker Desktop, OrbStack or Colima (for `docker compose up`) |
 | No hosting platform or managed-database credentials | No real deployment exists; [docs/deployment.md](deployment.md) describes the topology without live URLs | Platform account and credentials |
 | Limited free disk (~14 GB after Homebrew cleanup) | Docker images and browser binaries need several GB | Monitor before Phase 12 |
 | No Clerk development instance configured | Real sign-in and JWT verification cannot be tested end to end | Owner adds Clerk keys to local `.env` |
@@ -82,20 +82,20 @@ under "Unverified behaviour".
   reload keeps the chosen identity and a dev sign-out; a new tab starts as the
   first configured identity. It is not a credential (the API honours it only in
   development/test).
-- **Report narrative quoting of flagged evidence.** Evidence flagged as
-  instruction-like (`suspicious_instructions`) is not mined for claims and
-  never reaches the narrative sections, but the report's *Evidence* section
-  still quotes its first 220 characters, and the `no_echoed_instructions`
-  guardrail checks only the executive summary, key findings, detailed findings
-  and limitations. The UI shows no "flagged" marker on such evidence.
-- **Deterministic Quick reports can exceed the word budget.** The deterministic
-  narrator does not use `max_words`, and the single repair attempt does not
-  shorten the report, so a Quick run with enough evidence can fail the
-  `length` guardrail (`guardrail_failed`; observed: 1,513 words against 1,500).
+- **Flagged evidence in the report.** Evidence flagged as instruction-like
+  (`suspicious_instructions`) is not mined for claims, never reaches the
+  narrative, and its text is withheld from the report's *Evidence* section
+  ("content withheld: …"). The Evidence Explorer still shows the stored text,
+  as research data, without a dedicated "flagged" marker.
+- **Report length is enforced by trimming generated lists.** Reports are
+  fitted to `max_report_words` before citations are minted (trailing evidence,
+  claim-verification, detailed-finding and conflict items are dropped, with a
+  note); the narrator itself does not write to a word count, so a budget too
+  small for the fixed sections still fails the `length` guardrail.
 
 ## Unverified behaviour
 
-Implemented and tested: Phases 2–10 (backend foundation, identity, RAG, providers, the research graph, provenance and reports, durable execution with checkpoint recovery and SSE, and the frontend). **Not yet verified:** real Clerk sign-in end to end (no Clerk instance configured; verification is tested with locally generated keys); live LLM research (no keys; live tests are SKIPPED); the Brave web-search adapter against the real API (mocked only); Semantic Scholar without a key (rate-limited, 429, so its parser is verified against documented sample payloads); the new CI jobs (`e2e`, `containers`, `gitleaks`) — written and validated as YAML, not yet run. The Playwright suite (28 tests) passed locally against the real stack (dev identity, deterministic mode). Entries below move out only when a test proves them.
+Implemented and tested: Phases 2–13 (backend foundation, identity, RAG, providers, the research graph, provenance and reports, durable execution with checkpoint recovery and SSE, the frontend, the report validation pipeline, the evaluation suites, delivery and the audit fixes). **Not yet verified:** real Clerk sign-in end to end (no Clerk instance configured; verification is tested with locally generated keys); live LLM research (no keys; live tests are SKIPPED); the Brave web-search adapter against the real API (mocked only); Semantic Scholar without a key (rate-limited, 429, so its parser is verified against documented sample payloads); a cloud deployment (no hosting credentials). CI runs the backend, frontend, Playwright E2E (28 tests), container build + Compose smoke test and gitleaks jobs on every push (all green). Entries below move out only when a test proves them.
 
 | Behaviour | Planned proof | Phase |
 |---|---|---|

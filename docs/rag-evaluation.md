@@ -57,7 +57,7 @@ way and must carry a note.
 | Embeddings (local) | `BAAI/bge-small-en-v1.5` via fastembed ONNX, 384 dimensions, cached in `STORAGE_DIR/models` |
 | Chunking | 220 words, 40-word overlap (`CHUNK_SIZE_WORDS`, `CHUNK_OVERLAP_WORDS`); chunks never cross a Markdown/DOCX section and prefer to end at a sentence in the last 40 % of the window; PDF pages have no sections, so a chunk may span a page break and records `page_start`–`page_end`. Exact-duplicate chunks inside a document are dropped. The embedded text is `"{title} — {section path}\n\n{chunk}"`; the stored text is the chunk only. |
 | Dense retrieval | pgvector cosine distance, HNSW (`m=16`, `ef_construction=64`), `hnsw.ef_search=200`, iterative scans (`relaxed_order`) on pgvector ≥ 0.8; candidate pool `max(40, 4k)`; workspace-scoped, ready documents only |
-| Keyword retrieval | PostgreSQL FTS on a stored `to_tsvector('english', text)` (GIN), `websearch_to_tsquery` of the query terms OR-ed (≤ 32), ranked by `ts_rank_cd(…, 32)`, ties by chunk id |
+| Keyword retrieval | PostgreSQL FTS on a stored `to_tsvector('english', text)` (GIN), `websearch_to_tsquery` of the query terms OR-ed (≤ 32), ranked by `ts_rank_cd(…, 32)`, ties by chunk content hash then chunk index (deterministic across ingests) |
 | Hybrid | Reciprocal Rank Fusion of the two lists, equal weights: `score(c) = Σ_lists 1 / (60 + rank_list(c))` |
 | Hybrid + rerank | the top 30 fused candidates re-scored by the reranker and cut to K: local = cross-encoder `Xenova/ms-marco-MiniLM-L-6-v2` (raw logits); deterministic = BM25 over the candidate set (`k1=1.2`, `b=0.75`) |
 
@@ -180,7 +180,7 @@ Hit Rate@5 / MRR by category (local models):
   pushes one relevant chunk out of the top 5 (Recall@5 0.958 vs 1.000).
 - *The deterministic BM25 reranker* gives the same direction with smaller
   gains (Hit Rate 0.833 → 0.867); it cannot fix paraphrases (deterministic
-  paraphrase Hit Rate: hash "semantic" 0.17, hybrid 0.50, reranked 0.67).
+  paraphrase Hit Rate: hash "semantic" 0.17, hybrid 0.33, reranked 0.50).
 - *Missing evidence*: all strategies return 5 chunks for each of the 4
   unanswerable queries (false-positive rate 1.0). With bge-small the best
   no-answer top-1 similarity (0.732) is above the weakest answered query's

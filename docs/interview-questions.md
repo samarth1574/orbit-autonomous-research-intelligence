@@ -8,10 +8,10 @@ that implements it. Measured numbers come from
 ## Why LangGraph?
 
 Research here is a **bounded workflow with loops**, not a chat. LangGraph gives
-an explicit `StateGraph` (`backend/app/research/graph.py`): 20 named nodes
+an explicit `StateGraph` (`backend/app/research/graph.py`): 21 named nodes
 (validate input → understand → plan → validate plan → select/execute tools →
 normalize evidence → extract claims → coverage → gaps → prioritize →
-follow-up ↺ → conflicts → verify → provenance → citations → synthesize →
+follow-up ↺ → conflicts (→ Deep-mode conflict follow-up) → verify → provenance → citations → synthesize →
 guardrails ↺ → persist → complete) with conditional edges for the follow-up
 loop, plan revision and the single report repair. Two things mattered:
 

@@ -103,7 +103,7 @@ flowchart LR
 |---|---|---|---|---|
 | Prompt-injection trust boundaries | Retrieved content delimited and labelled as data; tools only from the validated plan; model can only reference existing evidence IDs | `guardrails/`, `research/`, `agents/` | 6, 11 | Injection fixtures (web page, PDF, upload) do not change tool selection, plan or citations |
 | Tool capability allowlists | Static registry; plan tools ∩ enabled ∩ mode allowlist; no shell/code/file tools | `tools/registry.py`, `research/` | 6 | Plan naming an unregistered or disabled tool is rejected and never executed |
-| Input validation | Pydantic schemas on every endpoint; length/enum limits; unknown fields rejected | `schemas/`, `api/` | 2+ | Contract tests for oversize, wrong type, extra fields |
+| Input validation | Pydantic schemas on every endpoint; length/enum limits; unknown request fields are ignored (not rejected) | `schemas/`, `api/` | 2+ | Contract tests for oversize and wrong types |
 | Tool-output validation | `output_model` per tool; invalid output is a tool error, not evidence | `tools/` | 6 | Malformed adapter output produces no evidence row |
 | Resource limits | Mode budgets, hard caps, per-call timeouts, max model calls | `research/budgets.py`, `providers/` | 6 | Each limit has a test that hits it and checks the stop reason |
 | Citation validation | Backend-minted citations; full chain must resolve | `provenance/` | 4, 7 | Broken chain ⇒ report not `citation_validated` |
@@ -155,7 +155,7 @@ All outbound fetches of user- or content-supplied URLs go through one client
 | Blocked IPv6 | `::/128`, `::1/128`, `fc00::/7`, `fe80::/10`, `ff00::/8`, `2001:db8::/32`; `::ffff:0:0/96` and `64:ff9b::/96` are unwrapped and the embedded IPv4 checked |
 | Redirects | Max 3; each hop re-validated from scratch |
 | Timeouts | Connect 5 s, total 15 s |
-| Response size | Streamed; abort above 5 MB; decompressed size counted |
+| Response size | Streamed; abort above 2 MB (default policy); decompressed size counted |
 | Content types | `text/html`, `application/xhtml+xml`, `text/plain`, `application/pdf` |
 | Proxies / env | Environment proxy settings ignored (`trust_env = False`) |
 | Identity | Generic User-Agent without personal contact details |
@@ -164,18 +164,22 @@ Search and academic APIs are called only at their configured base URLs.
 
 ### 7.3 Uploads
 
-- **Size:** `MAX_UPLOAD_MB` (default 25) enforced while streaming; the request
-  is aborted at the limit (413).
+- **Size:** `MAX_UPLOAD_MB` (default 25) enforced while the body streams in
+  (`app/core/body_limit.py`); the request is cut off at the limit with 413,
+  with or without `Content-Length` (tested).
 - **Type by content:** PDF by `%PDF-` header; DOCX as ZIP containing
   `[Content_Types].xml` and `word/document.xml`; TXT/Markdown must be valid
-  UTF-8 without NUL bytes. The extension must agree with the detected type,
-  otherwise 415. `Content-Type` headers are ignored for decisions.
-- **DOCX limits:** ≤ 1,000 entries, ≤ 100 MB total uncompressed, ≤ 100:1
-  compression ratio per entry, no encrypted entries. Entries are read in
-  memory, never extracted to disk.
-- **PDF limits:** encrypted PDFs rejected; page cap 1,000; text extraction
-  only (no scripts, forms or embedded files); parsing runs in the worker with
-  a timeout.
+  UTF-8 without NUL bytes. `Content-Type` headers are ignored for decisions;
+  the extension only distinguishes Markdown from plain text (it is not
+  required to agree with the detected type).
+- **DOCX limits:** ≤ 2,000 entries, ≤ 100 MB total uncompressed, ≤ 200:1
+  compression ratio across the archive (checked from declared sizes before
+  decompression). Entries are read in memory, never extracted to disk.
+  Encrypted entries are not specially detected (they fail parsing).
+- **PDF limits:** PDFs that need a password are rejected (`encrypted_pdf`;
+  a PDF that opens with an empty password is read); page cap 2,000; text
+  extraction only (no scripts, forms or embedded files); parsing runs in a
+  worker thread off the event loop, without a separate timeout.
 - **Storage:** `var/uploads/{workspace_id}/{document_id}`. The original
   filename is metadata only (sanitized, ≤ 255 chars). Files are never
   executed or served inline.
@@ -259,7 +263,7 @@ The authoritative values live in the
 | Task creations per workspace | 20 / hour |
 | Active tasks per workspace (`queued` + `running` + `cancelling`) | 3 |
 | Document uploads per workspace | 30 / hour |
-| Open SSE streams per user | 5 |
+| Open SSE streams per user | 5 per API instance (in-process) |
 
 v1 uses an in-process token bucket per API instance plus database-checked
 concurrency limits (exact across instances). Exceeding a limit returns
@@ -269,12 +273,17 @@ known limitation for multi-instance deployments
 
 ### 7.9 Logging and audit
 
-- JSON lines with `request_id`, internal `user_id` and `workspace_id`.
+- JSON lines with `request_id` (user and workspace IDs are not added to log
+  lines; research rows and events carry the workspace).
 - Never logged: tokens, `Authorization`/`Cookie` headers, document text,
   prompts or model outputs (those live in database rows under workspace
-  scope).
-- Security events logged: authentication failures, dev identity use, SSRF
-  blocks, upload rejections, guardrail failures, rate-limit hits.
+  scope). Every line passes the redaction filter; e-mail addresses are masked.
+- Logged security-relevant events: authentication rejections (with a reason
+  code), tool-output quarantine counts, lost leases and job failures. SSRF
+  blocks, upload rejections and rate-limit hits are returned to the caller as
+  safe error codes and recorded as tool-call results or research events, but
+  are not written as separate log events; guardrail failures are persisted as
+  `guardrail.failed` events.
 
 ### 7.10 Supply chain and scanning
 

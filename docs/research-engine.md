@@ -369,7 +369,7 @@ verifier judges each linked evidence item (`supports` · `refutes` ·
 | `unverified` | Not evaluated (budget) |
 
 Counts alone never verify a claim: independence and source quality are
-required, and the report never states that a claim is "true". With the
+required (only supporting sources of quality ≥ 0.5 count as independent), and the report never states that a claim is "true". With the
 deterministic provider, `verification_method = deterministic` and such claims
 are never counted as AI-verified in metrics or the UI.
 
@@ -465,9 +465,14 @@ SSE heartbeats are transport-level comments, not persisted events.
   idempotency keys (unique constraints such as `(task_id, step_id)`), so
   re-running a node does not duplicate rows.
 - **Cancellation:** `POST /api/research/{id}/cancel` sets
-  `cancel_requested_at`. The worker checks it at every node entry and before
-  each tool or model call. An in-flight external call finishes or times out;
-  partial results are kept; no report is synthesized; status `cancelled`.
+  `cancel_requested_at` (and emits `task.cancel_requested`). The worker checks
+  it at every node entry and, inside the long nodes, before each tool call and
+  each claim verification; those nodes commit before every external call, so a
+  cancel never waits behind one. Planning, extraction and synthesis model calls
+  are checked at node entry. An in-flight external call finishes or times out;
+  partial results are kept and the task ends `cancelled` without a report. If
+  the report was already synthesized when the cancel arrives, the run finishes
+  with it.
 - **Determinism:** with the deterministic provider, fixture tools and fixed
   seeds, the same input yields the same plan, evidence, claims and report.
   Golden tests rely on this. Output is labelled "Deterministic demo — not
@@ -506,8 +511,10 @@ What was built, and where it differs from the design above:
   text hash and embedding cosine ≥ 0.92. Evidence flagged as containing
   instructions is kept as evidence but never mined for claims.
 - **Citations** are numbered by first appearance in the assembled report;
-  models only ever write `[E#]` labels. A report is `validated` only if all
-  nine guardrails pass and every citation resolves.
+  models only ever write `[E#]` and `[C#]` labels. A report is `validated` only
+  if the validation pipeline (`app/research/validation.py`: 21 checks, 19
+  critical and 2 warning-level) is not `BLOCKED`, which includes every citation
+  resolving.
 - **Recovery is implemented and tested:** a re-delivered research job resumes
   from the last LangGraph checkpoint (`thread_id = task_id`, `langgraph`
   schema). `tests/db/test_recovery_db.py` kills a worker inside

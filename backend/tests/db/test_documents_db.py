@@ -344,3 +344,21 @@ async def test_one_active_job_per_document_and_skip_locked_claims(
         s1.add(duplicate)
         with pytest.raises(IntegrityError):
             await s1.commit()
+
+
+async def test_an_unexpected_parser_error_fails_the_document_safely(
+    client: TestClient, app: FastAPI, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Audit M6: a parser bug or hostile file must not leave a document `processing`."""
+    from app.rag import ingestion
+
+    def broken_parser(media_type: str, data: bytes) -> object:
+        raise RecursionError("pathological document")
+
+    monkeypatch.setattr(ingestion, "parse_document", broken_parser)
+    doc_id = upload(client, ALICE, "notes.txt", b"A perfectly ordinary text file.").json()[
+        "document"
+    ]["id"]
+    await drain(app, engine)
+    document = client.get(f"/api/documents/{doc_id}", headers=ALICE).json()
+    assert (document["status"], document["error_code"]) == ("failed", "parse_failed")

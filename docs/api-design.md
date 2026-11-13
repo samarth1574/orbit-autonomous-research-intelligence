@@ -173,7 +173,7 @@ reproducibility, generation_mode, word_count, created_at}`.
 | Current status | Effect | Response |
 |---|---|---|
 | `queued` | Task → `cancelled`, job → `cancelled`, event `task.cancelled`, one transaction | `202` |
-| `running` | `cancel_requested_at` set, status → `cancelling`, event recorded; the worker stops at the next node boundary, persists partial state and emits `task.cancelled` | `202` |
+| `running` | Row locked and re-read; `cancel_requested_at` set, status → `cancelling`, event `task.cancel_requested`; the worker stops at the next node boundary or before its next tool call / claim verification, persists partial state and emits `task.cancelled` | `202` |
 | `cancelling` | No-op (idempotent) | `202` |
 | `completed`, `failed`, `cancelled` | None | `409 conflict` (`task_not_cancellable`) |
 
@@ -266,7 +266,10 @@ Dashboard screens need them and their metrics must come from the backend.
 - **Resume:** `Last-Event-ID` header (or `?after=<seq>` for clients that
   cannot set it; the header wins). The server replays persisted events with
   `seq > Last-Event-ID` in order, then streams new ones. Reconnecting never
-  re-executes work: the stream only reads `research_events`.
+  re-executes work: the stream only reads `research_events`. A non-numeric
+  `Last-Event-ID` is ignored (replay from `?after=` or the start).
+- **Concurrency:** at most 5 open streams per user per API instance; the next
+  one gets `429 rate_limited` (`too_many_streams`, `Retry-After: 5`).
 - **Wake-up:** `LISTEN research_events` notifies the endpoint; the database
   remains the source of truth (a missed notification only delays delivery
   until the next poll, at most 2 s).

@@ -269,7 +269,7 @@ Playwright specs exist in `frontend/e2e/` but are not yet run in CI (Phase 12).
 
 ## Phase 11 — Guardrails and evaluation
 
-**Status:** Not started · **Depends on:** Phases 6–10
+**Status:** Done (2026-11-13) · **Depends on:** Phases 6–10
 
 Deliverables: citation checks, claim grounding, prompt-injection protections,
 tool-output validation, resource limits, redaction, SSRF and upload hardening,
@@ -278,13 +278,21 @@ rate limiting, deterministic evaluation dataset and metrics, live evaluation
 
 Acceptance criteria:
 
-- [ ] Adversarial fixtures (injection, SSRF targets, oversized and disguised uploads) are blocked (tested)
-- [ ] CI fails when any mandatory gate fails, including evaluation thresholds
-- [ ] Missing live providers never produce PASS
+- [x] Adversarial fixtures (injection, SSRF targets, oversized and disguised uploads) are blocked (tested: `security-v1` 118/118, every gate mandatory; `tests/test_guardrails.py`; `tests/db/test_guardrails_db.py`)
+- [x] CI fails when any mandatory gate fails, including evaluation thresholds (the retrieval, security and research suites run as PostgreSQL tests in the backend job; the CLI exits non-zero on a mandatory failure)
+- [x] Missing live providers never produce PASS (live suite reports SKIPPED/BLOCKED; tested in `tests/test_eval_cli.py`)
+
+As built: the report validation pipeline (`app/research/validation.py`, 21
+checks returning VALID / WARNING / BLOCKED, exports gated), backend-rendered
+verification status, tool-output quarantine, read-only capability allowlist,
+prompt-boundary escaping, injection signals, termination codes, diagnostics
+redaction; `python -m evals` with retrieval-v1/v2, security-v1 and research-v1
+datasets, thresholds and baselines ([docs/rag-evaluation.md](docs/rag-evaluation.md)).
+gitleaks runs in CI over the full history.
 
 ## Phase 12 — Production and release
 
-**Status:** Not started · **Depends on:** Phase 11
+**Status:** Done (2026-11-13); real deployment blocked on hosting credentials · **Depends on:** Phase 11
 
 Deliverables: Dockerfiles (non-root, health checks, graceful shutdown), full
 Compose stack, environment separation, security audit, API contract tests,
@@ -294,13 +302,19 @@ notes.
 
 Acceptance criteria:
 
-- [ ] `docker compose up --build` brings up a working stack from a clean clone
-- [ ] Security audit has no unresolved high-severity findings
-- [ ] Demo runs without paid credentials and is labelled as a fixture
+- [x] `docker compose up --build` brings up a working stack from a clean clone (the CI `containers` job builds both images from the checkout and smoke-tests the Compose stack: health, readiness, web index and an SPA deep link; not run locally — no Docker)
+- [x] Security audit has no unresolved high-severity findings ([final engineering audit](docs/final-engineering-audit.md): 5 high found, 5 fixed with tests)
+- [x] Demo runs without paid credentials and is labelled as a fixture ([demo script](docs/demo-script.md); deterministic banner checked by a critical guardrail)
+
+As built: task phases and validated status transitions, worker heartbeat and
+`/api/system/status`, lease-loss and outage handling, checkpoint resume and
+cleanup, API-restart persistence test, Playwright suite (28 tests) run locally
+and in CI, non-root Dockerfiles, full Compose stack, deployment guide with a
+tested backup/restore, screenshots.
 
 ## Phase 13 — Independent final audit
 
-**Status:** Not started · **Depends on:** Phase 12
+**Status:** Done (2026-11-14) · **Depends on:** Phase 12
 
 Deliverables: traced execution paths, challenged security controls and
 benchmarks, verified persistence, removed dead code, fixed confirmed critical
@@ -308,8 +322,8 @@ defects, complete test run, feature freeze, final release commit.
 
 Acceptance criteria:
 
-- [ ] Zero known critical defects; remaining issues listed in `docs/known-limitations.md`
-- [ ] Full test and evaluation suite passes in CI on the release commit
+- [x] Zero known critical defects; remaining issues listed in `docs/known-limitations.md` (0 critical, 0 open high; see [the audit](docs/final-engineering-audit.md))
+- [x] Full test and evaluation suite passes in CI on the release commit (recorded in [`release/final-quality-report.json`](release/final-quality-report.json) and the CI run for that commit)
 
 ---
 

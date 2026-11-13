@@ -26,9 +26,14 @@ fake JWKS endpoint.
 
 ## 2. Authorization and workspace isolation
 
-- Every private table carries `workspace_id NOT NULL`; children reference
-  parents with composite `(workspace_id, id)` foreign keys, so a row cannot
-  point into another workspace even through a bug (the database refuses it).
+- Every private table carries `workspace_id NOT NULL`; research and document
+  children reference their parents with composite `(workspace_id, id)` foreign
+  keys, so such a row cannot point into another workspace even through a bug
+  (the database refuses it). Exceptions: `jobs` carries `workspace_id` but
+  references its task or document by ID without a foreign key (queue rows
+  outlive deletions), and LangGraph checkpoints (keyed by task ID, no
+  `workspace_id`) are only read by the worker and are deleted when a run
+  finishes.
 - Services take a `WorkspaceScope` derived from the principal; there is no
   unscoped query path for private data. Vector and full-text retrieval put
   the workspace predicate in SQL.
@@ -60,7 +65,7 @@ The defence is architectural; detection is only a signal.
    source cannot change which tools run.
 2. **Trusted instructions and untrusted data are separated.** Instructions
    are only in the system prompt. Retrieved text and claims derived from it
-   are only in the user message, inside `<evidence>` / `<findings>` blocks
+   are only in the user message, inside `<evidence>` / `<claim>` / `<findings>` blocks
    whose contents are escaped (`<`, `>`, `&`), so a source cannot close the
    block, forge a new one or break the metadata quoting. The system prompt
    declares both blocks untrusted data (`app/agents/llm.py`).
@@ -69,8 +74,12 @@ The defence is architectural; detection is only a signal.
    see or produce database IDs.
 4. **Verification is authoritative.** The narrator writes `[C#]`; the backend
    replaces it with the verified status qualifier and limitation
-   (`app/research/report_format.py`), so model text cannot upgrade a
-   contradicted or unverified finding.
+   (`app/research/report_format.py`), and strips any status label or
+   limitation note the model wrote itself. The validator then requires each
+   line's status wording to be exactly the rendered qualifiers of its claims
+   (`status_language_authoritative`) and every cited finding line to reference
+   a claim (`cited_statements_grounded`), so model text cannot state or
+   upgrade a verification status.
 5. **Signals.** Retrieved text is checked for nine attack classes (override
    instructions, prompt or secret exfiltration, command execution, file
    access, objective hijack, tool invocation, citation forgery, verification
