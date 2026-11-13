@@ -48,9 +48,11 @@ Vite reads env files at startup; restart `pnpm dev` after editing them.
   or put in a URL. Clerk is lazy-loaded, so dev builds never download it.
 - **`dev`** — an explicit development identity. Requests send
   `X-Dev-User: <id>`; a "Development identity" badge is always visible. The
-  account menu switches between identities; each identity gets a fresh query
-  cache, so switching demonstrates workspace isolation (another user's task
-  shows "not found"). The API honours the header only with
+  account menu switches between identities and signs out; signed out, protected
+  routes redirect to a dev sign-in page that lists the configured identities.
+  Each identity gets a fresh query cache, so switching demonstrates workspace
+  isolation (another user's task shows "not found"). The choice is kept for the
+  tab across reloads. The API honours the header only with
   `APP_ENV=development|test` and `DEV_AUTH_ENABLED=true`.
 
 ## Scripts
@@ -64,6 +66,7 @@ Vite reads env files at startup; restart `pnpm dev` after editing them.
 | `pnpm lint` | ESLint (typescript-eslint `strictTypeChecked` + `stylisticTypeChecked`, React Hooks, zero warnings) |
 | `pnpm test` | Vitest + React Testing Library (jsdom) |
 | `pnpm e2e` | Playwright (Chromium) against a live stack, see below |
+| `pnpm screenshots` | Regenerates `docs/screenshots/*.png` from a live stack |
 
 ## Architecture
 
@@ -139,8 +142,11 @@ element; Geist and Geist Mono are self-hosted (no third-party font requests).
   limited to the API origin and, in Clerk mode, the Clerk Frontend API decoded
   from the publishable key). Hosting should also send the policy as a header
   with `frame-ancestors`.
-- `localStorage` holds only UI preferences (theme, sidebar). The dev identity is
-  kept in memory. `fetch` uses `credentials: "omit"`.
+- `localStorage` holds only UI preferences (theme, sidebar). In dev mode the
+  selected development identity (or a dev sign-out) is kept in `sessionStorage`
+  for the tab, so a reload never silently switches workspaces; it is not a
+  secret (the API accepts `X-Dev-User` only in development/test). `fetch` uses
+  `credentials: "omit"`.
 - ESLint forbids `any`, type assertions, `@ts-ignore` and `console`.
 
 ## Testing
@@ -155,21 +161,44 @@ tests (`src/test/fetch.ts` stubs `fetch`; the app itself has no mock data):
 - New Research: length/source validation, server 422 mapping, rate-limit notice, Idempotency-Key reuse.
 - Report: citation → evidence/source drawer, numeric labels, 409 "not ready" state, Markdown export.
 - Markdown sanitization: scripts, event handlers, `javascript:` URLs, raw HTML and images stripped.
-- Auth states: configuration-error screen (no dev fallback), dev badge and header, identity switch, protected-route redirect.
+- Auth states: configuration-error screen (no dev fallback), dev badge and header, identity switch, protected-route redirect,
+  dev sign-out/sign-in (identity kept per tab across reloads), open-redirect-safe sign-in redirects.
+- Not-found states for unknown and malformed task/claim ids; evidence drawer returns focus to its opener; citation buttons
+  survive report re-renders (focus is not lost).
 - Mobile navigation drawer: open, navigate, close, focus return.
 
 ### End-to-end (Playwright)
 
-Specs in `e2e/` run against a **live stack in dev auth mode** and are skipped
-unless `E2E_BASE_URL` is set: create research → live timeline → report →
-Markdown/JSON export; document upload and ingestion; history search and reopen.
+Specs in `e2e/` run against a **live stack** (dev auth, deterministic provider,
+deterministic embeddings) and are skipped unless `E2E_BASE_URL` and
+`E2E_API_URL` are set. `scripts/e2e-stack.sh` (repository root) migrates the
+database, starts the API, worker and a production build of the app (`vite
+preview`, CSP enforced), waits for readiness and prints those variables; CI runs
+the same script (`.github/workflows/ci.yml`, job `e2e`).
 
 ```bash
 pnpm exec playwright install chromium     # once; browsers are not bundled
-E2E_BASE_URL=http://localhost:5173 pnpm e2e
+../scripts/e2e-stack.sh run               # start → playwright test → stop
+# or keep the stack up while iterating:
+../scripts/e2e-stack.sh start && eval "$(../scripts/e2e-stack.sh env)" && pnpm e2e
 ```
+
+| Spec | Covers |
+|---|---|
+| `research.spec.ts` | The full journey: dev sign-in → dashboard → New Research (mode, objective) → live timeline over SSE (worker paused, then resumed) → plan → sources/evidence (filter, open one) → claims and verification → conflicts → Intelligence → Provenance Explorer → claim detail → report → citation drawer → Markdown and JSON export (byte-for-byte the persisted report) → history search/reopen → reload and deep link → analytics → settings → sign out |
+| `negative.spec.ts` | Missing/invalid auth (one constant 401), API unavailable (error states, no crash, retry recovers), unknown and malformed task ids (not-found), cross-workspace access (dev-bob sees not-found and none of dev-alice's data; API 404 identical to an unknown id) |
+| `untrusted-content.spec.ts` | An uploaded document with prompt-injection text never reaches the report narrative; HTML/script in an uploaded document stays inert (no script, handler, image or `javascript:` link in the DOM; shown as text in the evidence drawer) |
+| `stale-state.spec.ts` | Reload while a run is queued shows the current state; the page then catches up live; no duplicated events after reload |
+| `documents.spec.ts` | Upload → ingestion → delete; client-side and server-side (413) size limits |
+| `history.spec.ts` | Search, filters, reopen |
+| `responsive.spec.ts` | At 1440, 768 and 375 px: no horizontal overflow on any route, drawers/dialogs on screen with focus trapped and returned, visible focus, page stays at the top on task tabs, loading and empty states |
+
+The specs pause the worker with `SIGSTOP`/`SIGCONT` (pid from
+`E2E_WORKER_PID_FILE`) to observe queued tasks and live streaming
+deterministically. `pnpm screenshots` (`e2e/docs-screenshots.ts`) regenerates
+`docs/screenshots/*.png` from the same stack as the `dev-demo` identity.
 
 ## Not done yet
 
-- Playwright E2E specs are written but have not been run yet; running them in CI against the real stack is Phase 12 work. The app was exercised manually against the live backend (dev identity, deterministic mode).
-- Visual regression tests and an automated accessibility audit (e.g. axe) are not set up.
+- Real Clerk sign-in has not been exercised (no Clerk instance); Clerk mode is covered by unit tests only.
+- Visual regression tests and an automated accessibility audit (e.g. axe) are not set up; the responsive spec checks overflow, focus and dialogs.

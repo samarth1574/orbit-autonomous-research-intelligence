@@ -7,8 +7,10 @@ conflicting sources and generates citation-backed research reports.
 > **Status: Phases 0–10 of 13 complete.** The full product runs end to end:
 > upload documents → start research → watch the live timeline → read a
 > citation-validated report and trace any statement back to its source.
-> Remaining: guardrail/evaluation hardening (11), production packaging and
-> E2E in CI (12), final audit (13). See [project status](#project-status).
+> Remaining: guardrail/evaluation hardening (11), final audit (13). Phase 12
+> (Playwright E2E, containers, CI, deployment guide) is delivered; its new CI
+> jobs are unverified until they run, and real deployment is blocked on platform
+> credentials. See [project status](#project-status).
 
 ## What it does
 
@@ -50,6 +52,24 @@ Every statement in a report traces back through
 - **Runs without paid keys** — a clearly labelled deterministic mode (rule-based
   roles, synthetic fixture sources, local embeddings); Anthropic, OpenAI and
   OpenAI-compatible providers switch on with a key.
+
+## Screenshots
+
+From a real run of the app in deterministic mode (development identity
+`dev-demo`, the synthetic fixture corpus plus two uploaded documents);
+regenerate with `cd frontend && pnpm screenshots`.
+
+| | |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Report with the citation → evidence → source drawer](docs/screenshots/report-citation-drawer.png) |
+| Dashboard | Report with the citation drawer |
+| ![Provenance Explorer](docs/screenshots/provenance-explorer.png) | ![Research Intelligence](docs/screenshots/intelligence.png) |
+| Provenance Explorer | Research Intelligence |
+
+More: [new research](docs/screenshots/new-research.png) ·
+[live timeline](docs/screenshots/workspace-timeline.png) ·
+[evidence explorer](docs/screenshots/evidence-explorer.png) ·
+[mobile workspace](docs/screenshots/mobile-workspace.png)
 
 ## Retrieval quality (measured)
 
@@ -94,8 +114,8 @@ flowchart LR
 
 Design docs: [architecture](docs/architecture.md) · [database](docs/database-design.md) ·
 [API](docs/api-design.md) · [research engine](docs/research-engine.md) ·
-[security model](docs/security-model.md) · [decisions](docs/decisions/README.md) ·
-[known limitations](docs/known-limitations.md)
+[security model](docs/security-model.md) · [deployment](docs/deployment.md) ·
+[decisions](docs/decisions/README.md) · [known limitations](docs/known-limitations.md)
 
 ## Run it locally
 
@@ -126,11 +146,32 @@ Open http://localhost:5173, upload a document under **Sources**, then start a
 research task. Set `LLM_PROVIDER=anthropic` and `LLM_API_KEY` for live
 research, and Clerk keys for real sign-in (see [`.env.example`](.env.example)).
 
+**Full stack in containers** (database, one-off migration, API, worker, web):
+
+```bash
+cp .env.example .env   # set POSTGRES_PASSWORD; without Clerk keys also
+                       # DEV_AUTH_ENABLED=true and VITE_AUTH_MODE=dev
+docker compose up -d --build   # web http://localhost:8080 · API http://localhost:8000
+```
+
+Every variable, PostgreSQL setup, migrations, backup/restore, Clerk, providers
+and the production topology: [docs/deployment.md](docs/deployment.md).
+
 ## Tests
 
 ```bash
-cd backend && uv run ruff check . && uv run mypy && uv run pytest      # 533 tests
-cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 62 tests
+cd backend && uv run ruff check . && uv run mypy && uv run pytest      # 552 tests (live/local-model ones opt-in)
+cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 87 tests
+```
+
+End-to-end (Playwright, Chromium) against a real deterministic stack — the
+script migrates, starts API + worker + a production build, runs the suite and
+stops everything:
+
+```bash
+eval "$(scripts/dev-postgres.sh env)"         # or any PostgreSQL + pgvector with a database orbit_e2e
+scripts/e2e-stack.sh run                      # 28 tests: full journey, negative paths, untrusted
+                                              # uploads, stale state, responsive/a11y at 1440/768/375
 ```
 
 Backend PostgreSQL integration tests run when `ORBIT_TEST_DATABASE_URL` is set
@@ -155,7 +196,7 @@ and local-model tests are opt-in and report SKIPPED otherwise.
 | 9 | Frontend foundation | Done |
 | 10 | Intelligence frontend | Done |
 | 11 | Guardrails and evaluation | Not started |
-| 12 | Production and release | Not started |
+| 12 | Production and release | E2E, containers, CI, deployment guide done; CI jobs unverified until they run; real deployment blocked (no platform credentials) |
 | 13 | Independent final audit | Not started |
 
 Details: [`PROJECT_STATUS.md`](PROJECT_STATUS.md) ·

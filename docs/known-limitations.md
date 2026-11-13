@@ -8,7 +8,8 @@ under "Unverified behaviour".
 
 | Blocker | Impact | Unblocks with |
 |---|---|---|
-| Docker is not installed on the development machine | No longer blocking: PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`; CI uses a pgvector service container. The Compose file is validated in CI but not run locally | Docker Desktop, OrbStack or Colima (for `docker compose up`) |
+| Docker is not installed on the development machine | PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`. The images (`backend/Dockerfile`, `frontend/Dockerfile`) and the full Compose stack have **never been built locally**; the CI `containers` job builds them and smoke-tests the stack, and stays unverified until it has run | Docker Desktop, OrbStack or Colima (for `docker compose up`) |
+| No hosting platform or managed-database credentials | No real deployment exists; [docs/deployment.md](deployment.md) describes the topology without live URLs | Platform account and credentials |
 | Limited free disk (~14 GB after Homebrew cleanup) | Docker images and browser binaries need several GB | Monitor before Phase 12 |
 | No Clerk development instance configured | Real sign-in and JWT verification cannot be tested end to end | Owner adds Clerk keys to local `.env` |
 | No model or search provider keys | Only deterministic runs are possible; no live research or live evaluation | Owner adds keys to local `.env` (optional) |
@@ -69,21 +70,49 @@ under "Unverified behaviour".
   publishers on example.org/.com domains); live mode uses arXiv, Semantic Scholar and Brave.
 - **No per-tool rate limits** (`ToolSpec` has no rate-limit field yet).
 - **CI actions are pinned to release tags**, not commit SHAs; SHA pinning is
-  part of the Phase 11 supply-chain hardening.
+  part of the Phase 11 supply-chain hardening. Every pinned release is at
+  least two weeks old (`pnpm/action-setup` was moved from v6.1.1, 10 days old,
+  to v6.1.0 for that reason).
+- **The gitleaks job has not run yet.** It scans the full history with the
+  default rules plus a small allowlist of documented throwaway CI passwords
+  (`.gitleaks.toml`); a first run may surface findings that need review.
+- **Uploads live on a shared filesystem** (`STORAGE_DIR`): the API and the
+  worker must mount the same volume. Object storage is not implemented.
+- **Development identity is kept per browser tab** (`sessionStorage`), so a
+  reload keeps the chosen identity and a dev sign-out; a new tab starts as the
+  first configured identity. It is not a credential (the API honours it only in
+  development/test).
+- **Report narrative quoting of flagged evidence.** Evidence flagged as
+  instruction-like (`suspicious_instructions`) is not mined for claims and
+  never reaches the narrative sections, but the report's *Evidence* section
+  still quotes its first 220 characters, and the `no_echoed_instructions`
+  guardrail checks only the executive summary, key findings, detailed findings
+  and limitations. The UI shows no "flagged" marker on such evidence.
+- **Deterministic Quick reports can exceed the word budget.** The deterministic
+  narrator does not use `max_words`, and the single repair attempt does not
+  shorten the report, so a Quick run with enough evidence can fail the
+  `length` guardrail (`guardrail_failed`; observed: 1,513 words against 1,500).
 
 ## Unverified behaviour
 
-Implemented and tested: Phases 2–10 (backend foundation, identity, RAG, providers, the research graph, provenance and reports, durable execution with checkpoint recovery and SSE, and the frontend). **Not yet verified:** real Clerk sign-in end to end (no Clerk instance configured; verification is tested with locally generated keys); live LLM research (no keys; live tests are SKIPPED); the Brave web-search adapter against the real API (mocked only); Semantic Scholar without a key (rate-limited, 429, so its parser is verified against documented sample payloads); Playwright end-to-end specs (written, not yet run — Phase 12). The full stack was exercised manually in a browser (dev identity, deterministic mode). Entries below move out only when a test proves them.
+Implemented and tested: Phases 2–10 (backend foundation, identity, RAG, providers, the research graph, provenance and reports, durable execution with checkpoint recovery and SSE, and the frontend). **Not yet verified:** real Clerk sign-in end to end (no Clerk instance configured; verification is tested with locally generated keys); live LLM research (no keys; live tests are SKIPPED); the Brave web-search adapter against the real API (mocked only); Semantic Scholar without a key (rate-limited, 429, so its parser is verified against documented sample payloads); the new CI jobs (`e2e`, `containers`, `gitleaks`) — written and validated as YAML, not yet run. The Playwright suite (28 tests) passed locally against the real stack (dev identity, deterministic mode). Entries below move out only when a test proves them.
 
 | Behaviour | Planned proof | Phase |
 |---|---|---|
 | Prompt-injection resistance beyond the planted fixtures | Adversarial injection suite (encoded, multilingual, tool-output) | 11 |
 | Live research quality | Live evaluation with a model key (reports SKIPPED without one) | 11 |
-| Real Clerk sign-in | Clerk development instance + Playwright | 12 |
-| Browser end-to-end flows | Playwright specs run in CI | 12 |
-| Docker Compose full stack | `docker compose up --build` with health checks | 12 |
+| Real Clerk sign-in | Clerk development instance + Playwright | 12 (blocked: no Clerk instance) |
+| Browser end-to-end flows in CI | CI `e2e` job (the same suite passed locally) | 12 (pending first CI run) |
+| Docker images and the Compose full stack | CI `containers` job: build, health checks, smoke test | 12 (pending first CI run) |
+| Real deployment | Deploy the topology in docs/deployment.md | blocked: no platform credentials |
 
-Proven since the last update (moved out of this table): workspace isolation on
+Proven in Phase 12 (moved out of this table): browser end-to-end flows against
+the real stack — full journey, exports equal to the persisted report,
+cross-workspace isolation in the UI, prompt-injection and HTML uploads,
+reload during a run, responsive layout at 1440/768/375 px (run locally, 28/28
+passed); backup and restore with identical row counts.
+
+Proven earlier: workspace isolation on
 every research endpoint (two-user IDOR suite), one test per budget limit,
 SSE replay with `Last-Event-ID`, persistence across an API and worker restart,
 and in-flight resume after a worker crash.

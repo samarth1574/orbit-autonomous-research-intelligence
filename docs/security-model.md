@@ -196,7 +196,10 @@ Search and academic APIs are called only at their configured base URLs.
   logged internally without the token.
 - **Dev identity (`X-Dev-User` header):** accepted only when `APP_ENV ∈ {development, test}` **and**
   `DEV_AUTH_ENABLED=true`. It is never inferred from a missing key. A startup
-  warning is logged whenever it is active.
+  warning is logged whenever it is active. The web app keeps the chosen dev id
+  (or a dev sign-out) in `sessionStorage` for the tab; it is not a secret, and
+  after sign-in only same-origin paths are followed (`safeRedirectPath`, no
+  open redirects).
 - **Production startup refusal:** with `APP_ENV=production` the app refuses
   to start if `DEV_AUTH_ENABLED=true`, if any of `CLERK_ISSUER`,
   `CLERK_JWKS_URL`, `CLERK_AUTHORIZED_PARTIES` is missing, if a placeholder
