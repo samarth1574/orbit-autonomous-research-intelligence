@@ -4,58 +4,52 @@ An autonomous deep-research intelligence platform that performs adaptive
 multi-source research, verifies claims, tracks evidence provenance, detects
 conflicting sources and generates citation-backed research reports.
 
-> **Status: Phases 0–5 complete — foundation, architecture, backend, identity, hybrid RAG with measured retrieval quality, and the model provider layer. Phases 6–10 in progress.**
-> Running today: Clerk JWT auth and workspace isolation, document ingestion (PDF/DOCX/Markdown/text), hybrid retrieval over pgvector + full-text search, the model provider layer and the retrieval evaluation.
-> Everything under "Planned" describes the target system, not working features. The [project status](#project-status)
-> table is the source of truth for what is implemented and verified.
+> **Status: Phases 0–10 of 13 complete.** The full product runs end to end:
+> upload documents → start research → watch the live timeline → read a
+> citation-validated report and trace any statement back to its source.
+> Remaining: guardrail/evaluation hardening (11), production packaging and
+> E2E in CI (12), final audit (13). See [project status](#project-status).
 
-## Why ORBIT
+## What it does
 
-Traditional RAG retrieves relevant text and generates an answer. ORBIT is
-designed to work like a research analyst:
+Traditional RAG retrieves text and generates an answer. ORBIT works like a
+research analyst, and shows its work:
 
-**Plan → Investigate → Gather evidence → Analyse → Detect conflicts → Verify →
-Track provenance → Synthesize → Validate → Report**
+**Plan → Investigate → Gather evidence → Extract claims → Find gaps → Follow up →
+Detect conflicts → Verify → Build provenance → Validate citations → Report**
 
-Every statement in a final report is meant to be traceable back to where it
-came from:
+Every statement in a report traces back through
+**report section → citation → evidence → source → research step → objective**.
 
-**Objective → Research step → Source → Evidence → Claim → Verification →
-Citation → Report section**
-
-## Planned capabilities
-
-- **Research planning** — decomposes an objective into sub-questions, ordered
-  steps and completion criteria; plans are validated before execution.
-- **Bounded autonomous research** — an explicit LangGraph state graph with hard
-  limits on tool calls, follow-ups, sources, runtime and report length. No
-  open-ended agent loops.
-- **Hybrid RAG** — page-aware document ingestion, pgvector dense retrieval,
-  PostgreSQL full-text search, Reciprocal Rank Fusion and optional reranking,
-  always scoped to the user's workspace.
-- **Evidence and claims** — normalized, deduplicated evidence; structured
-  factual claims with importance and confidence components.
-- **Conflict intelligence** — distinguishes genuine contradictions from
-  temporal, scope or methodological differences.
-- **Verification** — claims are classified as verified, partially supported,
-  contradicted, unverified, insufficient evidence or unable to verify.
-- **Provenance and citations** — citations are issued by a backend-owned
-  evidence registry, never invented by a model, and validated before a report
-  is marked citation-validated.
-- **Guardrails** — retrieved content is treated as untrusted data; tool
-  allowlists, SSRF protection, upload validation and secret redaction.
-- **Live research workspace** — progress streamed over SSE from persisted
-  events, so closing the browser never loses a running task.
-
-### Research modes (planned)
-
-| Mode | Behaviour |
-|---|---|
-| Quick | Small budget, fewer searches and follow-ups, fastest report |
-| Standard | Balanced coverage, normal source diversity, standard verification |
-| Deep | More iterations, greater source diversity, extra conflict investigation, stronger verification |
-
-Each mode maps to real resource limits; hard limits are always enforced.
+- **Bounded autonomous research** — an explicit 20-node LangGraph state graph
+  with Quick / Standard / Deep budgets (tool calls, model calls, follow-ups,
+  sources, evidence, runtime, report length) enforced in code under hard caps.
+  No open-ended agent loop.
+- **Hybrid RAG** — page- and section-aware ingestion of PDF, DOCX, Markdown and
+  text; pgvector (HNSW) + PostgreSQL full-text search fused with Reciprocal
+  Rank Fusion, with optional cross-encoder reranking; every query scoped to the
+  caller's workspace.
+- **Models propose, code decides** — plans are validated against an allowlisted
+  tool registry; models refer to evidence only by label; citations are minted
+  by a backend evidence registry and a report is `citation_validated` only if
+  every link resolves.
+- **Conflict intelligence** — numeric, semantic, temporal and scope conflicts,
+  with scope and reporting period compared first so different periods are never
+  called contradictions.
+- **Verification and confidence** — claims are verified / partially supported /
+  contradicted / insufficient evidence / unable to verify using source
+  independence and quality (never counts alone), with a decomposed confidence
+  score.
+- **Guardrails** — nine report checks (citations resolve, key findings cited,
+  no unregistered URLs, length, derived claims not quoted, deterministic label,
+  redaction, no echoed instructions…), prompt-injection flagging of retrieved
+  text, SSRF-guarded fetching with DNS pinning, content-sniffed uploads.
+- **Durable, streamable runs** — a PostgreSQL job queue (`SKIP LOCKED` leases),
+  LangGraph PostgreSQL checkpoints and SSE replay from persisted events. A
+  worker killed mid-run is **resumed from its checkpoint** (tested).
+- **Runs without paid keys** — a clearly labelled deterministic mode (rule-based
+  roles, synthetic fixture sources, local embeddings); Anthropic, OpenAI and
+  OpenAI-compatible providers switch on with a key.
 
 ## Retrieval quality (measured)
 
@@ -71,67 +65,79 @@ k = 5) through the real ingestion pipeline and retriever, with local models
 | Hybrid + cross-encoder rerank | 0.958 | **0.917** | 0.928 | 0.875 |
 
 CI re-runs the evaluation with deterministic embeddings on every push and
-fails below the thresholds in `evals/thresholds/`. Details and caveats:
-[`evals/baselines/README.md`](evals/baselines/README.md).
+fails below [`evals/thresholds/`](evals/thresholds/retrieval-v1.json). Details
+and caveats: [`evals/baselines/README.md`](evals/baselines/README.md).
 
-## Architecture (planned)
+## Architecture
 
 ```mermaid
 flowchart LR
-  UI["Web app<br/>React · TypeScript · Vite"] -->|REST + SSE| API["API<br/>FastAPI"]
+  UI["Web app<br/>React 19 · TypeScript · Vite"] -->|REST + SSE| API["API<br/>FastAPI"]
   UI -.->|sign-in| AUTH["Clerk"]
-  API -.->|JWT verification| AUTH
-  API --> DB[("PostgreSQL<br/>+ pgvector")]
-  API --> QUEUE["Durable job queue"]
-  QUEUE --> WORKER["Research worker<br/>LangGraph"]
-  WORKER --> DB
-  WORKER --> TOOLS["Research tools<br/>web · academic · documents"]
-  WORKER --> MODELS["Model provider layer<br/>Anthropic · OpenAI · compatible · deterministic"]
+  API -.->|JWT / JWKS| AUTH
+  API --> DB[("PostgreSQL 17<br/>+ pgvector")]
+  API -->|task + job + event, one transaction| DB
+  WORKER["Worker<br/>LangGraph research graph<br/>+ document ingestion"] -->|SKIP LOCKED lease| DB
+  WORKER -->|checkpoints| DB
+  WORKER --> TOOLS["Allowlisted tools<br/>knowledge base · arXiv · Semantic Scholar<br/>web search · SSRF-guarded URL extract"]
+  WORKER --> MODELS["Provider layer<br/>Anthropic · OpenAI · compatible<br/>deterministic · local embeddings"]
 ```
 
-| Layer | Planned technology |
+| Layer | Technology |
 |---|---|
-| Frontend | React, TypeScript (strict), Vite, Tailwind CSS, accessible component primitives, React Router, TanStack Query, React Hook Form, Zod |
-| Backend | Python, FastAPI, Pydantic, SQLAlchemy 2.x, Alembic, structured logging |
-| Research engine | LangGraph with PostgreSQL checkpointing |
-| Data | PostgreSQL + pgvector; Redis only if justified for jobs or rate limiting |
-| Auth | Clerk (frontend sessions, backend JWT verification) |
-| Models | Provider abstraction: Anthropic, OpenAI, OpenAI-compatible endpoints, deterministic offline provider |
-| Quality | pytest, Vitest, React Testing Library, Playwright, deterministic evaluation suite, GitHub Actions |
-| Local dev | Docker Compose |
+| Frontend | React 19, TypeScript 5.9 (strict), Vite 8, Tailwind CSS 4, Radix primitives, React Router, TanStack Query, React Hook Form + Zod, sanitized Markdown |
+| Backend | Python 3.13, FastAPI, Pydantic 2, SQLAlchemy 2.1 (async, psycopg 3), Alembic |
+| Research engine | LangGraph 1.2 with the PostgreSQL checkpointer |
+| Data | PostgreSQL 17 + pgvector 0.8 (vectors, full-text search, job queue, events) |
+| Models | Anthropic / OpenAI / OpenAI-compatible adapters; fastembed (local embeddings, cross-encoder) |
+| Quality | pytest (incl. PostgreSQL integration), Vitest + Testing Library, mypy strict, ruff, typescript-eslint strict, GitHub Actions |
 
-Exact versions are pinned in Phase 1 after checking current stable releases.
+Design docs: [architecture](docs/architecture.md) · [database](docs/database-design.md) ·
+[API](docs/api-design.md) · [research engine](docs/research-engine.md) ·
+[security model](docs/security-model.md) · [decisions](docs/decisions/README.md) ·
+[known limitations](docs/known-limitations.md)
 
-## Repository layout (planned)
+## Run it locally
 
-```text
-.
-├── backend/            FastAPI app, research engine, migrations, tests
-├── frontend/           React application
-├── evals/              Deterministic evaluation datasets and harness
-├── infra/              Docker and deployment configuration
-├── docs/               Architecture, design docs, decisions (ADRs)
-├── scripts/            Repository tooling (secrets scan, health check)
-├── release/            Release reports
-└── .github/workflows/  CI
-```
-
-Local runtime data (uploads, exports, logs, scratch databases) goes under
-`var/`, which is git-ignored.
-
-## Getting started
-
-There is nothing to run yet beyond repository tooling:
+Requirements: Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js 24+
+with pnpm, and PostgreSQL 16+ with pgvector (Docker or Homebrew).
 
 ```bash
-git clone https://github.com/samarth1574/orbit-autonomous-research-intelligence.git
-cd orbit-autonomous-research-intelligence
-scripts/repo-health-check.sh   # local disk, remote, branch, tracked files, secrets, GitHub backup
-scripts/scan-secrets.sh        # secrets scan on its own
+# 1. Database (choose one)
+docker compose up -d db                    # with Docker (set POSTGRES_PASSWORD in .env)
+scripts/dev-postgres.sh init               # without Docker (Homebrew postgresql@17 + pgvector)
+eval "$(scripts/dev-postgres.sh env)"
+
+# 2. Backend API and worker (deterministic mode, dev identity, local embeddings)
+cd backend
+uv sync --frozen --extra local-ml
+export APP_ENV=development DEV_AUTH_ENABLED=true EMBEDDING_PROVIDER=local
+uv run alembic upgrade head
+uv run uvicorn --factory app.main:create_app --port 8000   # terminal 1
+uv run python -m app.workers                               # terminal 2
+
+# 3. Frontend
+cd ../frontend
+pnpm install --frozen-lockfile
+VITE_AUTH_MODE=dev VITE_API_BASE_URL=http://localhost:8000 pnpm dev
 ```
 
-Configuration is documented in [`.env.example`](.env.example). Copy it to
-`.env` (git-ignored) when the backend lands in Phase 2.
+Open http://localhost:5173, upload a document under **Sources**, then start a
+research task. Set `LLM_PROVIDER=anthropic` and `LLM_API_KEY` for live
+research, and Clerk keys for real sign-in (see [`.env.example`](.env.example)).
+
+## Tests
+
+```bash
+cd backend && uv run ruff check . && uv run mypy && uv run pytest      # 533 tests
+cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 62 tests
+```
+
+Backend PostgreSQL integration tests run when `ORBIT_TEST_DATABASE_URL` is set
+(CI always runs them and fails if they are skipped). They include a full
+deterministic research run, IDOR checks on every private endpoint, SSE replay
+and **a worker killed mid-graph that resumes from its checkpoint**. Live-provider
+and local-model tests are opt-in and report SKIPPED otherwise.
 
 ## Project status
 
@@ -140,33 +146,28 @@ Configuration is documented in [`.env.example`](.env.example). Copy it to
 | 0 | GitHub and local foundation | Done |
 | 1 | Architecture and contracts | Done |
 | 2 | Backend foundation | Done |
-| 3 | Database and identity | Done (backend) |
+| 3 | Database and identity | Done |
 | 4 | Document ingestion and RAG | Done |
 | 5 | AI model/provider layer | Done |
-| 6 | Autonomous research graph | Not started |
-| 7 | Intelligence and provenance | Not started |
-| 8 | Persistence and streaming | Not started |
-| 9 | Frontend foundation | In progress |
-| 10 | Intelligence frontend | In progress |
+| 6 | Autonomous research graph | Done |
+| 7 | Intelligence and provenance | Done |
+| 8 | Persistence and streaming | Done |
+| 9 | Frontend foundation | Done |
+| 10 | Intelligence frontend | Done |
 | 11 | Guardrails and evaluation | Not started |
 | 12 | Production and release | Not started |
 | 13 | Independent final audit | Not started |
 
 Details: [`PROJECT_STATUS.md`](PROJECT_STATUS.md) ·
-[`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md)
-
-## Documentation
-
-- [`docs/project-brief.md`](docs/project-brief.md) — the original product and engineering brief
-- [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — phases, acceptance criteria, dependencies
-- [`PROJECT_STATUS.md`](PROJECT_STATUS.md) — current phase, blockers, next action
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — workflow, commit and security rules
+[`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) ·
+[original brief](docs/project-brief.md)
 
 ## Security
 
 Never commit `.env` files, API keys, tokens or private keys. Run
 `scripts/scan-secrets.sh` before every push. See
-[`CONTRIBUTING.md`](CONTRIBUTING.md#secrets-and-security).
+[`CONTRIBUTING.md`](CONTRIBUTING.md#secrets-and-security) and the
+[security model](docs/security-model.md).
 
 ## License
 

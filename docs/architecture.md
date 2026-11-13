@@ -1,8 +1,9 @@
 # ORBIT — Architecture
 
-_Phase 1 design · 2026-11-13._ This describes the target system. What is
-actually implemented and verified is tracked in
-[`PROJECT_STATUS.md`](../PROJECT_STATUS.md).
+_Phase 1 design, updated through Phase 10 · 2026-11-13._ This describes the
+system; the components below are implemented except where
+[known limitations](known-limitations.md) say otherwise. What is verified is
+tracked in [`PROJECT_STATUS.md`](../PROJECT_STATUS.md).
 
 Companion documents: [database design](database-design.md) ·
 [API design](api-design.md) · [research engine](research-engine.md) ·
@@ -86,22 +87,28 @@ backend/app/
 ├── providers/       LLM, embedding and reranker adapters
 ├── tools/           research tool registry and adapters
 ├── rag/             parsing, chunking, embedding, hybrid retrieval, fusion
-├── agents/          role prompts + structured output schemas (planner, synthesizer, verifier)
-├── research/        LangGraph state, nodes, edges, budgets, stopping logic
-├── verification/    claim verification and conflict analysis
-├── provenance/      provenance graph construction and citation registry
-├── guardrails/      input/tool-output/report validation, injection boundaries
+├── agents/          research roles: deterministic heuristics and LLM-backed (planner, extractor, verifier, narrator)
+├── research/        LangGraph graph and nodes, budgets, schemas, events, runner
+│   ├── analysis.py  quality, coverage, gaps, conflicts, verification rules, confidence (pure functions)
+│   └── reporting.py provenance graph, citation registry, synthesis, guardrails, persistence
 ├── evaluation/      metrics and evaluation runners
 └── workers/         job queue consumer and job handlers
 ```
+
+As built, verification, provenance and guardrail logic live in
+`research/analysis.py` and `research/reporting.py` rather than in separate
+`verification/`, `provenance/` and `guardrails/` packages: they are graph
+steps that share the task's session and state, and keeping the scoring rules
+as pure functions in one module makes them easy to test deterministically.
+Splitting them out is a mechanical refactor if they grow.
 
 Two additions to the brief's suggested layout, both deliberate: `auth/`
 keeps identity code out of `core/`, and `providers/` + `tools/` give the
 model and tool adapters their own boundary so the research graph depends
 only on interfaces.
 
-**Dependency rule:** `api → services → {research, rag, verification,
-provenance, guardrails} → {db, models, providers, tools} → core`. Nothing
+**Dependency rule:** `api → services → {research, rag, agents} →
+{db, models, providers, tools} → core`. Nothing
 imports from `api`. Provider SDKs are imported only inside `providers/`.
 
 ## 5. Key flows
@@ -215,13 +222,18 @@ Hard limits apply in every mode and cannot be raised by the request.
 | [0006](decisions/0006-embeddings-in-pgvector.md) | pgvector with one configured embedding dimension per deployment |
 | [0007](decisions/0007-pdf-parsing-library.md) | pypdf for PDF text extraction (license compatibility) |
 | [0008](decisions/0008-sse-over-persisted-events.md) | SSE served from persisted events, woken by LISTEN/NOTIFY |
+| [0009](decisions/0009-frontend-toolchain.md) | Frontend toolchain: TypeScript 5.9 (TS 7 lacks type-aware lint support), Vite 8, Vitest 5 |
 
 ## 11. Open questions
 
-- Which web search API backs the web search tool (adapter boundary keeps the
-  choice reversible; a fixture adapter covers tests). Decided in Phase 6.
-- Default live models and embedding model — chosen by the Phase 5/11
-  benchmark, not by popularity.
-- Whether LangGraph's PostgreSQL checkpointer supports resuming an
-  interrupted run cleanly in our setup — verified in Phase 8 before any claim
-  is made.
+- ~~Which web search API backs the web search tool.~~ **Resolved (Phase 6):**
+  Brave Search API (`app/tools/web.py`), behind the same adapter boundary;
+  deterministic runs use the synthetic fixture corpus instead.
+- ~~Whether LangGraph's PostgreSQL checkpointer resumes an interrupted run
+  cleanly.~~ **Resolved (Phase 8):** yes — a worker killed inside
+  `verify_claims` is resumed from its checkpoint without duplicating evidence
+  or claims (`tests/db/test_recovery_db.py`).
+- Default live models — the Anthropic default is configured
+  (`app/providers/registry.py`); a measured live comparison is Phase 11 work.
+  The default embedding model (`bge-small-en-v1.5`) was chosen by the
+  retrieval-v1 benchmark (`evals/baselines/`).

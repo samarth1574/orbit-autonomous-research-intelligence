@@ -8,23 +8,24 @@ _Last updated: 2026-11-13_
 |---|---|
 | 0 — GitHub and local foundation | Done |
 | 1 — Architecture and contracts | Done |
-| 2 — Backend foundation | Done (CI green) |
-| 3 — Database and identity | Done for the backend; Clerk UI ships with Phase 9 |
+| 2 — Backend foundation | Done |
+| 3 — Database and identity | Done (Clerk sign-in integrated in the UI; not yet exercised with real keys) |
 | 4 — Document ingestion and RAG | Done |
-| 5 — Model provider layer | Done (built in parallel) |
-| 6 — Research graph | **Next** |
-| 7–8 — Intelligence, streaming | Not started |
-| 9–10 — Frontend | In progress, in parallel (built against `docs/api-design.md`) |
-
-Phases 5 and 9–10 run in parallel with 3–4 because they touch separate
-directories and depend only on the Phase 1 contracts. Each phase is still
-committed on its own once its acceptance criteria pass.
+| 5 — Model provider layer | Done |
+| 6 — Autonomous research graph | Done |
+| 7 — Intelligence and provenance | Done |
+| 8 — Persistence and streaming | Done |
+| 9 — Frontend foundation | Done |
+| 10 — Intelligence frontend | Done |
+| 11 — Guardrails and evaluation | **Next** |
+| 12 — Production and release | Not started |
+| 13 — Independent final audit | Not started |
 
 ## Repository
 
 | Item | Value |
 |---|---|
-| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private) |
+| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private until the Phase 12–13 audit) |
 | Local path | `~/Orbit` |
 | Branch | `main` |
 | Backed up on GitHub | Verified with `scripts/repo-health-check.sh` after every push |
@@ -41,44 +42,73 @@ committed on its own once its acceptance criteria pass.
 - **Phase 2:** FastAPI backend (uv, settings with production refusals, JSON
   logging with redaction, error envelope, request IDs, health/readiness,
   async DB lifecycle, Alembic), CI.
-- **Phase 3:**
-  - Models and migration `0001_identity`: users, workspaces (one personal
-    workspace per user, partial unique index), memberships; enables pgvector.
-  - Clerk JWT verification (`app/auth/clerk.py`): RS256 only, JWKS cache with
-    rate-limited refetch on unknown `kid`, `exp`/`nbf`/`iat`/`iss`/`sub`,
-    `azp` against `CLERK_AUTHORIZED_PARTIES`.
-  - Gated dev identity (`X-Dev-User`), bearer precedence, identical `401`s.
-  - Idempotent, concurrency-safe provisioning (`ON CONFLICT`), `GET /api/auth/me`.
-  - Per-user in-process request rate limit (300/min).
-  - Database integration tests (`tests/db/`, marker `db`); CI runs them on a
-    `pgvector/pgvector:pg17` service and fails if they are skipped.
-  - `docker-compose.yml` (db service) and `scripts/dev-postgres.sh` (no Docker).
-
-- **Phase 4:** migration `0002_documents` (documents, chunks with
-  `vector(384)` + generated `tsvector`, HNSW + GIN indexes, sources, jobs,
-  evaluation runs); content-sniffed uploads (PDF/DOCX/Markdown/text, zip-bomb
-  limits); page- and section-aware chunking; contextual embeddings; durable
-  PostgreSQL job queue and worker (`python -m app.workers`); hybrid retrieval
-  (pgvector + FTS + RRF + reranking, `POST /api/retrieval/search`); IDOR suite
-  for documents; retrieval evaluation with measured baselines
-  (`evals/baselines/`) and a CI gate.
+- **Phase 3:** identity schema (`0001_identity`), Clerk JWT verification
+  (RS256, JWKS cache with rate-limited refetch, `exp`/`nbf`/`iat`/`iss`/`sub`/`azp`),
+  gated dev identity, idempotent provisioning, per-user rate limit, PostgreSQL
+  integration tests in CI (fail if skipped).
+- **Phase 4:** `0002_documents`; content-sniffed uploads; page- and
+  section-aware chunking with contextual embeddings; durable PostgreSQL job
+  queue and worker; hybrid retrieval (pgvector HNSW + FTS + RRF + reranking);
+  retrieval evaluation with measured baselines and a CI gate.
 - **Phase 5:** provider layer (Anthropic, OpenAI, OpenAI-compatible,
   deterministic/local embeddings, BM25/cross-encoder rerankers, retries,
   structured output with one repair, scripted test double).
-
-## In progress
-
-- Phase 6 — bounded LangGraph research graph (next, main thread).
-- Phases 9–10 — frontend (parallel agent; `frontend/`).
+- **Phase 6:** `0003_research` (tasks, steps, events, evidence, claims, links,
+  conflicts, verifications, reports, citations, provenance); a 20-node
+  LangGraph graph with a cancellation/deadline/error guard on every node;
+  Quick/Standard/Deep budgets under hard caps; allowlisted tool registry
+  (knowledge base, documents, arXiv, Semantic Scholar, Brave web search,
+  SSRF-guarded URL extraction with DNS pinning) plus a synthetic fixture corpus;
+  deterministic heuristic roles and LLM roles (untrusted-evidence wrapper,
+  label-only evidence references, quote verification); prompt-injection
+  flagging; claim dedup (hash + cosine ≥ 0.92); bounded follow-up loop with
+  recorded stop reasons.
+- **Phase 7:** source quality and diversity, coverage and gaps, rule-based
+  conflict detection (scope and period compared first), verification rule
+  table, confidence decomposition, provenance graph, backend citation
+  registry (numbers minted by first appearance), nine report guardrails with
+  one repair attempt, a title + 15-section report, Markdown and JSON export.
+- **Phase 8:** research API (create with idempotency key and rate limits,
+  list, detail, evidence, claims, conflicts, report, quality, provenance,
+  cancel, export, analytics, evaluations, modes); SSE from persisted events
+  (`Last-Event-ID` replay, LISTEN/NOTIFY wake-up, heartbeats); LangGraph
+  PostgreSQL checkpointer; checkpoint resume of a crashed run.
+- **Phases 9–10:** React 19 + strict TypeScript app (Clerk or dev auth,
+  TanStack Query with abortable requests, Zod-validated responses, SSE client
+  with replay): Dashboard, New Research (server-enforced mode budgets),
+  Research Workspace with live timeline, intelligence panels, Report Viewer
+  with sanitized Markdown and a citation → evidence → source drawer, Claim
+  Detail, Evidence Explorer, Provenance Explorer, History, Sources,
+  Analytics, Settings. ADR 0009 records the toolchain.
 
 ## Last successful test run
 
-- 2026-11-13 — backend: 245 passed, 5 skipped (3 live-provider, 2 local-model
-  tests; reported SKIPPED with reasons); includes 23 PostgreSQL integration
-  tests on PostgreSQL 17.12 + pgvector 0.8.7; ruff and mypy strict clean
-  (98 files).
+- 2026-11-13 — backend: **533 passed, 8 skipped** (3 live-provider, 3 live
+  tool and 2 local-model tests, skipped with reasons); includes the PostgreSQL
+  integration suite on PostgreSQL 17.12 + pgvector 0.8.7: full deterministic
+  research run, one test per budget limit, broken-citation rejection,
+  two-user IDOR checks on every research endpoint, SSE replay, and a worker
+  killed mid-graph that resumes from its checkpoint. ruff, ruff format and
+  mypy strict clean (148 files).
+- 2026-11-13 — local-model tests (`ORBIT_RUN_LOCAL_ML=1`): 2 passed.
+- 2026-11-13 — frontend: typecheck, lint (0 warnings), **62 tests passed**,
+  production build OK.
+- 2026-11-13 — manual end-to-end check in a browser (dev identity,
+  deterministic mode, local embeddings): 4 documents uploaded and ingested →
+  Standard research completed in ~1 s with 15 sources, 20 evidence items,
+  26 claims (18 verified) and 1 conflict, stop reason
+  `completion_criteria_met`; report validated (citations validated, all
+  guardrails passed, 20 citations); citation drawer, intelligence panels and
+  provenance explorer checked; no horizontal overflow at 375 px.
 - 2026-11-13 — retrieval eval (local models): hybrid Recall@5 1.000,
   reranked MRR 0.917 (`evals/baselines/README.md`).
+
+## Not yet verified
+
+Real Clerk sign-in; live LLM research (no keys; live tests SKIPPED); the
+Brave adapter against the real API; Playwright E2E specs (written, not run);
+`docker compose up` of the full stack. See
+[known limitations](docs/known-limitations.md).
 
 ## Environment
 
@@ -86,35 +116,37 @@ committed on its own once its acceptance criteria pass.
 |---|---|
 | OS | macOS 14.5, Apple silicon |
 | Python / uv | 3.13.1 / 0.13.8 |
-| PostgreSQL | 17.12 + pgvector 0.8.7 (Homebrew, built from source) via `scripts/dev-postgres.sh` on localhost:54329; CI: `pgvector/pgvector:pg17` |
-| Docker | Not installed (no longer blocking) |
-| Node.js | 25.3.0 (not LTS; LTS 26.13.1) |
-| Free disk space | ~14 GB |
+| PostgreSQL | 17.12 + pgvector 0.8.7 (Homebrew) via `scripts/dev-postgres.sh` on localhost:54329; CI: `pgvector/pgvector:pg17` |
+| Node.js / pnpm | 25.3.0 locally (the project pins Node 26 LTS in `.nvmrc` and CI) / 10.28.0 |
+| Docker | Not installed (Compose file validated in CI) |
 
 ## Deviations from the brief
 
 1. Remote repository pre-existed; local path is `~/Orbit`; visibility private.
-2. Module layout adds `app/auth/`, `app/providers/`, `app/tools/`.
+2. Module layout adds `app/auth/`, `app/providers/`, `app/tools/`;
+   verification, provenance and guardrails live in `app/research/` (see
+   [architecture §4](docs/architecture.md#4-backend-module-layout)).
 3. Durable execution uses a PostgreSQL job queue, not Redis (ADR 0002).
 4. **No Docker locally:** PostgreSQL + pgvector runs from local binaries via
    `scripts/dev-postgres.sh`; Docker Compose is provided and validated in CI.
 5. **Embeddings default to a local model** (`BAAI/bge-small-en-v1.5`, 384
    dimensions, via fastembed) so semantic retrieval and its evaluation are
    real without API keys; the deterministic hash embedder is for tests/CI.
-6. **Phases 5 and 9–10 run in parallel** with 3–4 (separate directories).
+6. **Phases 5 and 9–10 were built in parallel** with 3–4 (separate
+   directories, Phase 1 contracts); each phase was committed on its own.
+7. **TypeScript 5.9, not 7** (ADR 0009): typescript-eslint's type-aware rules
+   do not support TS 7 yet.
 
 ## Blockers and risks
 
-1. Clerk development keys are needed to exercise real sign-in end to end
-   (verification itself is tested with locally generated keys).
+1. Clerk development keys are needed to exercise real sign-in end to end.
 2. Live LLM keys are optional; without them research runs in clearly
    labelled deterministic mode.
 3. Retrieval enables pgvector ≥ 0.8 iterative scans only when available.
 
 ## Next exact action
 
-Phase 6: research schema (tasks, steps, events, evidence, claims, links,
-conflicts, verifications) and the bounded LangGraph research graph with
-Quick/Standard/Deep budgets, tool registry (knowledge base, arXiv/Semantic
-Scholar, SSRF-guarded URL extraction), heuristic (deterministic) and
-LLM-backed roles, conflict detection, verification and stopping logic.
+Phase 11: gitleaks in CI, adversarial prompt-injection suite, per-tool rate
+limits, upload and SSRF hardening review, the deterministic research
+evaluation dataset (citation precision, claim grounding, conflict detection)
+with thresholds in CI, and a live evaluation that reports SKIPPED without keys.

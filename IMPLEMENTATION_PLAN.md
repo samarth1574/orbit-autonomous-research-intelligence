@@ -21,9 +21,9 @@ running something, not by the existence of files.
 | 3 | Database and identity | Done (backend) | 2 |
 | 4 | Document ingestion and RAG | Done | 3 |
 | 5 | AI model/provider layer | Done | 2 (embedding interface shared with 4) |
-| 6 | Autonomous research graph | Not started | 4, 5 |
-| 7 | Intelligence and provenance | Not started | 6 |
-| 8 | Persistence and streaming | Not started | 6 |
+| 6 | Autonomous research graph | Done | 4, 5 |
+| 7 | Intelligence and provenance | Done | 6 |
+| 8 | Persistence and streaming | Done | 6 |
 | 9 | Frontend foundation and SaaS experience | In progress (parallel) | 3 (auth), 1 (API contracts) |
 | 10 | Intelligence frontend | In progress (parallel) | 7, 8, 9 |
 | 11 | Guardrails and evaluation | Not started | 6–10 |
@@ -123,7 +123,7 @@ Acceptance criteria:
 
 ## Phase 3 — Database and identity
 
-**Status:** Done for the backend (2026-11-13); the Clerk frontend integration ships with Phase 9 · **Depends on:** Phase 2
+**Status:** Done (2026-11-13); Clerk sign-in is integrated in the frontend (Phase 9) but not yet exercised with real keys · **Depends on:** Phase 2
 
 Deliverables: Docker Compose PostgreSQL + pgvector with health check and
 volume, initial migrations (users, workspaces, memberships), Clerk JWT
@@ -182,7 +182,7 @@ Acceptance criteria:
 
 ## Phase 6 — Autonomous research graph
 
-**Status:** Not started · **Depends on:** Phases 4, 5
+**Status:** Done (2026-11-13) · **Depends on:** Phases 4, 5
 
 Deliverables: bounded LangGraph state graph implementing the 20-step pipeline;
 validated planner (max steps, allowed tools only); tool registry and adapters
@@ -194,31 +194,31 @@ Quick/Standard/Deep budgets.
 
 Acceptance criteria:
 
-- [ ] A full deterministic research run completes in tests without network access
-- [ ] Every budget limit (plan revisions, follow-ups, tool calls, sources, runtime, evidence, report length) is enforced and tested
-- [ ] Unsupported tools in a plan are rejected
-- [ ] Injected instructions inside retrieved content do not change tool selection (tested)
-- [ ] Different reporting periods or scopes are not classified as contradictions (tested)
+- [x] A full deterministic research run completes in tests without network access (knowledge-base + fixture tools)
+- [x] Every budget limit (plan revisions, follow-ups, tool calls, sources, runtime, evidence, report length) is enforced and tested — one end-to-end test per limit, plus plan steps, claims verified and model calls (live mode with a scripted model)
+- [x] Unsupported tools in a plan are rejected (tested: no allowed tools → `plan_invalid`, safe failure)
+- [x] Injected instructions inside retrieved content do not change tool selection — planning never reads retrieved text; the injection fixture is flagged, never mined for claims and absent from the report (tested)
+- [x] Different reporting periods or scopes are not classified as contradictions (tested)
 
 ## Phase 7 — Intelligence and provenance
 
-**Status:** Not started · **Depends on:** Phase 6
+**Status:** Done (2026-11-13) · **Depends on:** Phase 6
 
 Deliverables: source quality and diversity scoring, evidence clustering, claim
 dependencies, confidence decomposition, provenance graph (nodes and edges),
-research coverage, reproducibility metadata, structured 16-section report,
+research coverage, reproducibility metadata, structured report (title + 15 sections),
 Markdown and JSON export.
 
 Acceptance criteria:
 
-- [ ] Every citation resolves Citation → Evidence → Source → document or URL
-- [ ] A report cannot be marked citation-validated if any link fails (tested)
-- [ ] Any report statement can be traced back to its objective step (tested via API)
-- [ ] Scoring heuristics are documented and deterministic for a fixed input
+- [x] Every citation resolves Citation → Evidence → Source → document or URL (tested)
+- [x] A report cannot be marked citation-validated if any link fails (tested: one broken registry entry → `citation_validated = false`, guardrail `citations_resolve` failed, report rejected)
+- [x] Any report statement can be traced back to its objective step (tested via `GET …/claims/{id}` `provenance_path` and `…/provenance`)
+- [x] Scoring heuristics are documented and deterministic for a fixed input (`app/research/analysis.py`; determinism test)
 
 ## Phase 8 — Persistence and streaming
 
-**Status:** Not started · **Depends on:** Phase 6
+**Status:** Done (2026-11-13) · **Depends on:** Phase 6
 
 Deliverables: worker process and durable job queue (choice recorded in an
 ADR), LangGraph PostgreSQL checkpointer, persisted research events with
@@ -227,15 +227,15 @@ heartbeats and safe error events, cancellation, restart tests.
 
 Acceptance criteria:
 
-- [ ] Closing the browser does not stop a running task
-- [ ] Reconnecting replays missed events without re-executing work
-- [ ] Completed tasks, reports and events survive an API and worker restart (tested)
-- [ ] In-flight recovery is claimed only if a test kills and resumes a worker mid-run
-- [ ] Cancellation semantics are documented and tested
+- [x] Closing the browser does not stop a running task (execution lives in the worker; the stream only reads persisted events)
+- [x] Reconnecting replays missed events without re-executing work (tested with `Last-Event-ID`)
+- [x] Completed tasks, reports and events survive an API and worker restart (all state is in PostgreSQL; results are read back through a separate app instance)
+- [x] In-flight recovery is claimed only if a test kills and resumes a worker mid-run — **tested**: resume from checkpoint without duplicating work
+- [x] Cancellation semantics are documented and tested (queued → immediate; running → `cancelling` then `cancelled` at the next node)
 
 ## Phase 9 — Frontend foundation and SaaS experience
 
-**Status:** Not started · **Depends on:** Phase 3 (auth), Phase 1 (API contracts)
+**Status:** Done (2026-11-13) · **Depends on:** Phase 3 (auth), Phase 1 (API contracts)
 
 Deliverables: Vite + React + strict TypeScript, Tailwind, accessible component
 primitives, router, TanStack Query, centralized API client with auth and
@@ -245,14 +245,14 @@ Vitest + React Testing Library tests.
 
 Acceptance criteria:
 
-- [ ] Type check passes with no `any`, `@ts-ignore` or assertion workarounds
-- [ ] Every metric shown comes from the backend; empty and low-sample states exist
-- [ ] Switching tasks cancels requests and never shows another task's data (tested)
-- [ ] Layouts work on mobile, tablet and desktop; reduced motion respected
+- [x] Type check passes with no `any`, `@ts-ignore` or assertion workarounds (strict TS + typescript-eslint strict; responses parsed with Zod)
+- [x] Every metric shown comes from the backend; empty and low-sample states exist (analytics `low_sample`, status-aware empty states)
+- [x] Switching tasks cancels requests and never shows another task's data (tested: `task-switching.test.tsx`)
+- [x] Layouts work on mobile, tablet and desktop; reduced motion respected (checked at 375 px with no horizontal overflow; `prefers-reduced-motion` honoured)
 
 ## Phase 10 — Intelligence frontend
 
-**Status:** Not started · **Depends on:** Phases 7, 8, 9
+**Status:** Done (2026-11-13) · **Depends on:** Phases 7, 8, 9
 
 Deliverables: Research Intelligence panels (coverage, source quality and
 diversity, confidence decomposition, conflicts, gaps, stopping, plan evolution,
@@ -261,9 +261,11 @@ Viewer with sanitized Markdown, Export UI.
 
 Acceptance criteria:
 
-- [ ] Citation links navigate to the underlying evidence and source (tested)
-- [ ] No raw HTML from models or sources is rendered unsanitized (tested)
-- [ ] Exports download the persisted report, not a client-side reconstruction
+- [x] Citation links navigate to the underlying evidence and source (tested: inline citation and registry both open the evidence/source drawer)
+- [x] No raw HTML from models or sources is rendered unsanitized (tested: scripts, event handlers, `javascript:` URLs and raw HTML are stripped)
+- [x] Exports download the persisted report, not a client-side reconstruction (the UI calls `GET …/export/{format}`; tested)
+
+Playwright specs exist in `frontend/e2e/` but are not yet run in CI (Phase 12).
 
 ## Phase 11 — Guardrails and evaluation
 
