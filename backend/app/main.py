@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import auth, documents, health
+from app.api import auth, documents, health, research
 from app.auth.clerk import ClerkVerifier, JWKSCache
 from app.auth.dev import DEV_USER_HEADER
 from app.core.config import ConfigurationError, Settings, ensure_safe_configuration, get_settings
@@ -87,7 +87,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.embedder = build_embedding_provider(settings)
     app.state.retriever = Retriever(app.state.embedder, build_reranker(settings))
 
-    allowed_headers = ["Authorization", "Content-Type", REQUEST_ID_HEADER, "Last-Event-ID"]
+    allowed_headers = [
+        "Authorization",
+        "Content-Type",
+        "Cache-Control",
+        "Idempotency-Key",
+        "Last-Event-ID",
+        REQUEST_ID_HEADER,
+    ]
     if settings.dev_auth_active:
         allowed_headers.append(DEV_USER_HEADER)
     app.add_middleware(
@@ -96,7 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,  # bearer tokens, not cookies
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=allowed_headers,
-        expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
+        expose_headers=[REQUEST_ID_HEADER, "Retry-After", "Content-Disposition"],
     )
     # Added last, so it is the outermost user middleware: every response,
     # including CORS preflights and unhandled errors, carries a request ID.
@@ -106,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(documents.router)
+    app.include_router(research.router)
     return app
 
 

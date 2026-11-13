@@ -228,6 +228,10 @@ are built from persisted rows, never reconstructed in the browser.
 
 Allowed types (detected from content): PDF, plain text, Markdown, DOCX.
 
+**Added in Phase 8:** `GET /api/research/modes` (the server-side budgets per mode, so the
+UI never shows hard-coded limits) and `GET /api/research/{task_id}/evidence/{evidence_id}`
+(one evidence item with its source, for the citation drawer). Both are workspace-scoped.
+
 **Knowledge-base retrieval (addition, Phase 4):** `POST /api/retrieval/search`
 with `{query (1–1000 chars), k (1–50, default 8), strategy (semantic |
 keyword | hybrid | reranked, default hybrid), document_ids? (≤ 50)}` returns

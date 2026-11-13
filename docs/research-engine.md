@@ -479,3 +479,40 @@ SSE heartbeats are transport-level comments, not persisted events.
   kill and resume a worker mid-run.
 - **Provider outage:** a failed model call (after retries) preserves state,
   never marks anything verified, and ends with `provider_unavailable`.
+
+## 14. Implementation notes (Phases 6–8, 2026-11-13)
+
+What was built, and where it differs from the design above:
+
+- **Code:** `app/research/` (`budgets`, `schemas`, `events`, `analysis`,
+  `runtime`, `nodes` for 1–14, `reporting` for 15–20, `graph`, `runner`),
+  `app/agents/` (heuristic and LLM-backed roles behind one protocol),
+  `app/tools/` (registry, knowledge-base tools, SSRF-guarded network tools and
+  deterministic fixtures), `app/workers/research_handler.py`.
+- **Graph:** all 20 nodes plus a `conflict_followup` node for Deep mode.
+  Every node is wrapped: cancellation and the hard deadline are checked first,
+  and provider failures, an exhausted model budget or unexpected errors become
+  a recorded stop reason and route straight to `persist_results` → `complete`,
+  so every task ends with a terminal status and event.
+- **Plan revisions** are triggered when validation leaves no executable step
+  (and revisions remain). Gap-driven re-planning is not implemented; gaps
+  become follow-up steps instead.
+- **Conflict analysis is rule-based in both modes** (`analysis.detect_conflicts`):
+  scope and period are compared first, so different periods/scopes are never
+  `genuine`. An LLM conflict classifier is not used yet.
+- **Claims:** labels the model returns are mapped to evidence; unknown labels
+  are dropped; a `direct` claim whose quote is not found verbatim is
+  downgraded to `derived` (≥ 2 links) or dropped; duplicates are removed by
+  text hash and embedding cosine ≥ 0.92. Evidence flagged as containing
+  instructions is kept as evidence but never mined for claims.
+- **Citations** are numbered by first appearance in the assembled report;
+  models only ever write `[E#]` labels. A report is `validated` only if all
+  nine guardrails pass and every citation resolves.
+- **Recovery is implemented and tested:** a re-delivered research job resumes
+  from the last LangGraph checkpoint (`thread_id = task_id`, `langgraph`
+  schema). `tests/db/test_recovery_db.py` kills a worker inside
+  `verify_claims` and proves the second attempt resumes without duplicating
+  evidence, claims or `task.started`. A job that exhausts its attempts marks
+  the task `failed` with `worker_lost`.
+- **Model calls** are counted per task (`usage.model_calls`) and refused past
+  `max_model_calls`.

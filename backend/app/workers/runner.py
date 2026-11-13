@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.jobs import Job, JobKind
+from app.models.jobs import Job, JobKind, JobStatus
 from app.workers import queue
 
 logger = logging.getLogger("orbit.worker")
@@ -98,19 +98,19 @@ class Worker:
                 logger.info("job cancelled", extra=log)
             except JobFailed as exc:
                 await session.rollback()
-                await queue.fail(session, job, self.worker_id, exc.code, retryable=False)
+                await self._fail(handler, session, job, exc.code, retryable=False)
                 logger.warning("job failed", extra={**log, "error_code": exc.code})
             except RetryableJobError as exc:
                 await session.rollback()
-                status = await queue.fail(session, job, self.worker_id, exc.code, retryable=True)
+                status = await self._fail(handler, session, job, exc.code, retryable=True)
                 logger.warning(
-                    "job will retry" if status == "queued" else "job failed",
+                    "job will retry" if status == JobStatus.QUEUED else "job failed",
                     extra={**log, "error_code": exc.code},
                 )
             except Exception:
                 logger.exception("job crashed", extra=log)
                 await session.rollback()
-                await queue.fail(session, job, self.worker_id, "internal_error", retryable=True)
+                await self._fail(handler, session, job, "internal_error", retryable=True)
             else:
                 await queue.complete(session, job.id, self.worker_id)
                 logger.info("job succeeded", extra=log)
@@ -119,6 +119,15 @@ class Worker:
                 with contextlib.suppress(asyncio.CancelledError):
                     await heartbeat
             return True
+
+    async def _fail(
+        self, handler: Handler, session: AsyncSession, job: Job, code: str, *, retryable: bool
+    ) -> JobStatus:
+        status = await queue.fail(session, job, self.worker_id, code, retryable=retryable)
+        hook = getattr(handler, "on_final_failure", None)
+        if status == JobStatus.FAILED and hook is not None:
+            await hook(job, session, code)
+        return status
 
     async def _heartbeat(self, job_id: uuid.UUID) -> None:
         interval = max(1.0, self._config.lease_seconds / 3)

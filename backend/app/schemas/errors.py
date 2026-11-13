@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 
 class ErrorDetail(BaseModel):
-    field: str
+    field: str | None = None  # omitted/empty for non-field reasons
     issue: str
 
 
