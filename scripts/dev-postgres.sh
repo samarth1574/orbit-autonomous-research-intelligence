@@ -23,21 +23,30 @@ PASSFILE="${DATA}.password"
 PORT="${ORBIT_PG_PORT:-54329}"
 LOG="$ROOT/var/postgres.log"
 
-pg() { "$PG_BIN/$1" "${@:2}"; }
+# A valid, fixed locale: on macOS an invalid LC_* makes the postmaster abort
+# with "postmaster became multithreaded during startup".
+pg() { LC_ALL=C LANG=C "$PG_BIN/$1" "${@:2}"; }
+
+running() { pg pg_ctl -D "$DATA" status >/dev/null 2>&1; }
 
 case "${1:-status}" in
   init)
-    if [[ -d "$DATA" ]]; then echo "already initialised: $DATA"; exit 0; fi
     mkdir -p "$ROOT/var"
     umask 077
-    python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$PASSFILE"
-    pg initdb -D "$DATA" -U orbit --auth=scram-sha-256 --pwfile="$PASSFILE" --encoding=UTF8 >/dev/null
-    printf "listen_addresses = 'localhost'\nport = %s\n" "$PORT" >> "$DATA/postgresql.conf"
-    pg pg_ctl -D "$DATA" -l "$LOG" -w start >/dev/null
+    if [[ ! -f "$DATA/PG_VERSION" ]]; then
+      python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$PASSFILE"
+      pg initdb -D "$DATA" -U orbit --auth=scram-sha-256 --pwfile="$PASSFILE" \
+        --encoding=UTF8 --no-locale >/dev/null
+      printf "listen_addresses = 'localhost'\nport = %s\n" "$PORT" >> "$DATA/postgresql.conf"
+    fi
+    running || pg pg_ctl -D "$DATA" -l "$LOG" -w start >/dev/null
     export PGPASSWORD; PGPASSWORD="$(cat "$PASSFILE")"
-    pg createdb -h localhost -p "$PORT" -U orbit orbit
-    pg createdb -h localhost -p "$PORT" -U orbit orbit_test
-    echo "initialised and started on localhost:$PORT (databases: orbit, orbit_test)"
+    for db in orbit orbit_test; do
+      exists="$(pg psql -h localhost -p "$PORT" -U orbit -d postgres -tAc \
+        "SELECT 1 FROM pg_database WHERE datname = '$db'")"
+      [[ "$exists" == "1" ]] || pg createdb -h localhost -p "$PORT" -U orbit "$db"
+    done
+    echo "ready on localhost:$PORT (databases: orbit, orbit_test)"
     ;;
   start)  pg pg_ctl -D "$DATA" -l "$LOG" -w start ;;
   stop)   pg pg_ctl -D "$DATA" -w stop ;;
