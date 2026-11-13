@@ -23,6 +23,7 @@ import argparse
 import asyncio
 import json
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,7 +37,7 @@ from app.auth.principal import VerifiedIdentity, WorkspaceScope
 from app.core.config import EmbeddingProviderKind, RerankerKind, Settings, get_settings
 from app.db.base import new_id
 from app.db.session import Database
-from app.evaluation.metrics import mean_metrics, query_metrics
+from app.evaluation.metrics import mean_metrics, query_metrics, sum_metrics
 from app.models.documents import Document, DocumentChunk, DocumentStatus, Source
 from app.models.identity import AuthProvider
 from app.models.jobs import EvaluationRun
@@ -147,6 +148,7 @@ async def evaluate(
     k: int = 5,
     dataset: Path = DATASET_DIR,
     thresholds_file: Path = THRESHOLDS_FILE,
+    record: bool = True,
 ) -> dict[str, Any]:
     strategies = strategies or list(RetrievalStrategy)
     queries = load_queries(dataset)
@@ -163,6 +165,8 @@ async def evaluate(
             for strategy in strategies:
                 rows: list[dict[str, float]] = []
                 by_kind: dict[str, list[dict[str, float]]] = {}
+                first_relevant: dict[str, int | None] = {}
+                strategy_started = time.perf_counter()
                 for query in queries:
                     relevant = {
                         chunk_id
@@ -173,13 +177,22 @@ async def evaluate(
                     hits = await retriever.search(
                         session, scope, query.text, k=k, strategy=strategy
                     )
-                    row = query_metrics([h.chunk_id in relevant for h in hits], len(relevant), k)
+                    flags = [h.chunk_id in relevant for h in hits]
+                    row = query_metrics(flags, len(relevant), k)
                     rows.append(row)
                     by_kind.setdefault(query.kind, []).append(row)
+                    first_relevant[query.id] = next(
+                        (rank for rank, flag in enumerate(flags, start=1) if flag), None
+                    )
                 await session.commit()
                 results[strategy.value] = {
                     "overall": mean_metrics(rows),
                     "by_kind": {kind: mean_metrics(r) for kind, r in sorted(by_kind.items())},
+                    # Additive detail (does not change the metrics above): unrounded
+                    # numerators, the first relevant rank per query, wall time.
+                    "sums": sum_metrics(rows),
+                    "first_relevant_rank": first_relevant,
+                    "duration_ms": round((time.perf_counter() - strategy_started) * 1000, 1),
                 }
 
         status, thresholds, failures = _gate(results, embedder, thresholds_file)
@@ -194,6 +207,12 @@ async def evaluate(
             "threshold_failures": failures,
             "results": results,
         }
+        if not record:
+            return report
+        recorded = {
+            strategy: {"overall": block["overall"], "by_kind": block["by_kind"]}
+            for strategy, block in results.items()
+        }
         async with sessionmaker() as session:
             session.add(
                 EvaluationRun(
@@ -205,7 +224,7 @@ async def evaluate(
                     status=status,
                     metrics={
                         "k": k,
-                        "results": results,
+                        "results": recorded,
                         "embedding": report["embedding"],
                         "reranker": report["reranker"],
                     },

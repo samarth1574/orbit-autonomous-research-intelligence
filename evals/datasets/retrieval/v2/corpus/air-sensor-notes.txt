@@ -1,0 +1,5 @@
+Field notes: low-cost air sensor network, Mirefield
+
+Low-cost PM2.5 sensors at 48 sites in Mirefield overestimated concentrations by 22 percent during morning fog, compared with the reference monitor at the university.
+
+A humidity correction reduced the bias to 4 percent. Sensors mounted below two metres also picked up dust from passing traffic.

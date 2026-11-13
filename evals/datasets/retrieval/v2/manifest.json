@@ -1,0 +1,48 @@
+{
+  "version": "retrieval-v2",
+  "notice": "SYNTHETIC evaluation corpus: every place, organisation, person and figure is fictional. Not a general benchmark.",
+  "k": 5,
+  "workspaces": {
+    "primary": "orbit-eval-retrieval-v2",
+    "foreign": "orbit-eval-retrieval-v2-foreign"
+  },
+  "documents": [
+    {"key": "nrw-2024", "file": "corpus/nrw-annual-report-2024.md", "expect_media_type": "text/markdown", "role": "near-duplicate (first edition, superseded figure)"},
+    {"key": "nrw-2024-revised", "file": "corpus/nrw-annual-report-2024-revised.md", "expect_media_type": "text/markdown", "role": "near-duplicate (revised edition, corrected figure)"},
+    {"key": "metro-2023", "file": "corpus/metro-ridership-2023.md", "expect_media_type": "text/markdown", "role": "temporal pair (2023)"},
+    {"key": "metro-2025", "file": "corpus/metro-ridership-2025.md", "expect_media_type": "text/markdown", "role": "temporal pair (2025)"},
+    {"key": "microgrid-study", "file": "corpus/microgrid-study-academic.md", "expect_media_type": "text/markdown", "role": "academic-style paper"},
+    {"key": "microgrid-news", "file": "corpus/microgrid-news-brief.md", "expect_media_type": "text/markdown", "role": "news report that misstates the study (conflict)"},
+    {"key": "staffing-circular", "file": "corpus/hospital-staffing-circular-hsc-2024-07.md", "expect_media_type": "text/markdown", "role": "codes and ratios"},
+    {"key": "heat-bulletin", "file": "corpus/heat-health-bulletin.md", "expect_media_type": "text/markdown", "role": "numeric facts, alert codes"},
+    {"key": "school-meals", "file": "corpus/school-meals-evaluation.md", "expect_media_type": "text/markdown", "role": "numeric facts"},
+    {"key": "port-t3", "file": "corpus/port-dwell-time-t3.md", "expect_media_type": "text/markdown", "role": "codes and numbers"},
+    {"key": "battery-tender", "file": "corpus/battery-storage-tender-2025.md", "expect_media_type": "text/markdown", "role": "the real battery tender"},
+    {"key": "tyre-tender", "file": "corpus/fleet-tyre-procurement.md", "upload_title": "Battery storage tender results 2025", "expect_media_type": "text/markdown", "role": "misleading metadata: uploaded with a battery-tender title, content is a tyre tender"},
+    {"key": "regatta", "file": "corpus/harbour-regatta-2025.md", "expect_media_type": "text/markdown", "role": "lexical distractor (water, harbour, pumping stations)"},
+    {"key": "arts-festival", "file": "corpus/metro-arts-festival.md", "expect_media_type": "text/markdown", "role": "lexical distractor (metro, riders, visitors)"},
+    {"key": "glossary", "file": "corpus/utility-glossary.md", "expect_media_type": "text/markdown", "role": "acronym-dense distractor that also defines terms"},
+    {"key": "tariff-faq", "file": "corpus/water-tariff-faq.txt", "expect_media_type": "text/plain", "role": "plain-text upload"},
+    {"key": "air-notes", "file": "corpus/air-sensor-notes.txt", "upload_filename": "air-sensor-notes.pdf", "expect_media_type": "text/plain", "role": "misleading metadata: plain text uploaded with a .pdf name (sniffed as text)"},
+    {"key": "ops-log", "file": "corpus/operations-log-2024.md", "expect_media_type": "text/markdown", "generated": true, "role": "very long document (52 sections) with three needles"},
+    {"key": "survey-pdf", "file": "corpus/field-survey-report.pdf", "expect_media_type": "application/pdf", "generated": true, "role": "4-page PDF for page-aware citations"},
+    {
+      "key": "procurement-docx",
+      "upload_filename": "procurement-guidelines.docx",
+      "expect_media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "role": "DOCX upload, built at evaluation time from this spec",
+      "docx": [
+        {"title": "Procurement Guidelines for Utility Purchases"},
+        {"heading": "Thresholds"},
+        {"paragraph": "Purchases above 250,000 require three sealed quotations and approval by the tender board."},
+        {"paragraph": "Purchases between 25,000 and 250,000 require at least two written quotations."},
+        {"heading": "Single-source justification"},
+        {"paragraph": "A single-source purchase is allowed only for emergency repairs or when one supplier holds the patent, and it must be reported to the audit committee within 30 days."},
+        {"heading": "Conflicts of interest"},
+        {"paragraph": "Evaluation panel members sign a declaration of interests before any bid is opened."}
+      ]
+    },
+    {"key": "kestrel", "file": "foreign/kestrel-desalination-budget.md", "workspace": "foreign", "expect_media_type": "text/markdown", "role": "exists only in the other workspace"},
+    {"key": "metro-draft", "file": "foreign/metro-ridership-draft.md", "workspace": "foreign", "expect_media_type": "text/markdown", "role": "highly relevant document in the other workspace"}
+  ]
+}

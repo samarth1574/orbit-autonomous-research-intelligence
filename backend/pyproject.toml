@@ -70,7 +70,7 @@ allowed-confusables = ["–", "—", "×", "−", "…"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests", "migrations"]
+files = ["app", "tests", "migrations", "evals"]
 
 [[tool.mypy.overrides]]
 # Third-party packages without inline type information.
