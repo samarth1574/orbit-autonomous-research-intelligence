@@ -1,0 +1,265 @@
+# RAG, security and research evaluation
+
+_Phase 11. Last measured: 2026-11-13 on macOS 14.5 (Apple silicon), PostgreSQL
+17.12 + pgvector 0.8.7._ Every number on this page was produced by the
+commands shown next to it; nothing is hand-entered. All datasets are
+**synthetic** and small: they catch regressions and expose trade-offs, they are
+not general benchmarks.
+
+## 1. What is measured, and how
+
+```bash
+cd backend
+uv run python -m evals run                         # every category, deterministic embeddings
+uv run python -m evals run --category retrieval    # retrieval-v1 + retrieval-v2
+uv run python -m evals run --category security     # security-v1
+uv run python -m evals run --category research     # research-v1 (heuristic roles, fixture tools)
+uv run python -m evals run --category live --live  # model-dependent; SKIPPED without LLM_API_KEY
+uv run python -m evals run --category retrieval --embedding local   # bge-small + MiniLM cross-encoder
+uv run python -m evals baseline …                  # same, and (re)write evals/baselines/*.json
+uv run python -m evals generate-corpus --check     # generated corpus files are up to date
+```
+
+The CLI (`backend/evals/__main__.py` → `app/evaluation/cli.py`) needs the
+database from the usual settings (`DATABASE_URL` or `POSTGRES_*`), migrated to
+head; without it the database-backed suites report **BLOCKED** (exit 2), never
+PASS. It prints, per suite, total/pass/fail/skipped/blocked cases, the failed
+case IDs (mandatory vs advisory), every gated metric with
+numerator/denominator/score/threshold/status, the comparison with the stored
+baseline (regressions flagged), and writes a JSON results file to
+`evals/results/` (git-ignored). Exit codes: 0 pass; 1 a mandatory case or
+threshold failed (or a regression with `--fail-on-regression`); 2 a required
+suite was blocked. Each suite run is also recorded in `evaluation_runs`
+(`--no-record` to skip).
+
+| Suite | Dataset | Cases | Gate |
+|---|---|---|---|
+| retrieval-v1 | `evals/datasets/retrieval/v1` (unchanged) | 24 queries, 8 docs | `thresholds/retrieval-v1.json` |
+| retrieval-v2 | `evals/datasets/retrieval/v2` | 67 cases, 22 docs in 2 workspaces | `thresholds/retrieval-v2.json` |
+| security-v1 | `evals/datasets/security/v1` | 118 cases | `thresholds/security-v1.json` |
+| research-v1 | `evals/datasets/research/v1` | 8 objectives, 6 planted conflicts, 2 injections | `thresholds/research-v1.json` |
+| research-v1-live | same objectives, live LLM roles | optional | SKIPPED without a provider key, or without `--live` |
+
+**Mandatory vs advisory.** A case fails when any of its checks fails; it fails
+the run only when a failing check is mandatory. Per-case ranking checks in the
+retrieval suites are advisory (hard cases are expected to fail for some
+strategies; the aggregate metrics are gated). A `known_gap` entry in a dataset
+documents a *measured product defect*: the named checks are still run and
+reported as FAIL, but do not fail the run until the defect is fixed (the run
+then says the gap can be removed). Thresholds marked `advisory` work the same
+way and must carry a note.
+
+## 2. Retrieval pipeline under test
+
+| Component | Configuration (code) |
+|---|---|
+| Embeddings (CI) | `DeterministicHashEmbedding` (`orbit-feature-hash-v1`): BLAKE2b feature hashing of unigrams (weight 1) and adjacent bigrams (0.5), sublinear TF, signed buckets, 384 dimensions, L2-normalised. Lexical only — **not semantic**. |
+| Embeddings (local) | `BAAI/bge-small-en-v1.5` via fastembed ONNX, 384 dimensions, cached in `STORAGE_DIR/models` |
+| Chunking | 220 words, 40-word overlap (`CHUNK_SIZE_WORDS`, `CHUNK_OVERLAP_WORDS`); chunks never cross a Markdown/DOCX section and prefer to end at a sentence in the last 40 % of the window; PDF pages have no sections, so a chunk may span a page break and records `page_start`–`page_end`. Exact-duplicate chunks inside a document are dropped. The embedded text is `"{title} — {section path}\n\n{chunk}"`; the stored text is the chunk only. |
+| Dense retrieval | pgvector cosine distance, HNSW (`m=16`, `ef_construction=64`), `hnsw.ef_search=200`, iterative scans (`relaxed_order`) on pgvector ≥ 0.8; candidate pool `max(40, 4k)`; workspace-scoped, ready documents only |
+| Keyword retrieval | PostgreSQL FTS on a stored `to_tsvector('english', text)` (GIN), `websearch_to_tsquery` of the query terms OR-ed (≤ 32), ranked by `ts_rank_cd(…, 32)`, ties by chunk id |
+| Hybrid | Reciprocal Rank Fusion of the two lists, equal weights: `score(c) = Σ_lists 1 / (60 + rank_list(c))` |
+| Hybrid + rerank | the top 30 fused candidates re-scored by the reranker and cut to K: local = cross-encoder `Xenova/ms-marco-MiniLM-L-6-v2` (raw logits); deterministic = BM25 over the candidate set (`k1=1.2`, `b=0.75`) |
+
+Every suite configuration is recorded next to its metrics (`configs` in the
+JSON results and baselines): embedding model and dimension, dataset version,
+chunking, top-K, candidate pool, fusion, reranker and rerank candidate count,
+query count and execution time.
+
+## 3. Metric definitions
+
+For one query with ranked results `r_1 … r_n` (n ≤ K), binary relevance
+`rel_i ∈ {0,1}`, graded relevance `g_i ∈ {0,1,2,3}` and `R` relevant chunks in
+the corpus:
+
+| Metric | Formula | Aggregation (numerator / denominator) |
+|---|---|---|
+| Hit Rate@K | `1[∃ i ≤ K: rel_i]` | queries with a hit / answerable queries |
+| Recall@K | `Σ_{i≤K} rel_i / R` | Σ per-query recall / answerable queries |
+| Precision@K | `Σ_{i≤K} rel_i / K` | Σ per-query precision / answerable queries |
+| MRR | `1 / min{i: rel_i}` (0 if none) | Σ reciprocal ranks / answerable queries |
+| nDCG@K (v1, binary) | `Σ_{i≤K} rel_i / log2(i+1)` ÷ ideal with `min(R,K)` ones | macro mean |
+| nDCG@K (v2, graded) | `DCG = Σ_{i≤K} (2^{g_i} − 1) / log2(i+1)`, ÷ DCG of the labelled grades sorted descending | macro mean |
+| Context relevance@K | `Σ_{i≤n} g_i / (3·n)` — graded relevance of the context a model would read (0 if nothing returned) | macro mean |
+| Evidence coverage@K | required evidence items (distinct `evidence` keys of labels with grade ≥ 2 unless `required: false`) found in the top K / required items | micro: Σ found / Σ required |
+
+In retrieval-v2 a chunk is relevant (binary) when its grade is ≥ 2; grade 1
+(an outdated edition, a topical mention) only counts in nDCG and context
+relevance. Precision@5 is capped by the number of relevant chunks per query
+(often 1–2), so absolute precision values are low by construction.
+
+Suite-level metrics (all ratios with numerator/denominator): label resolution,
+uploads sniffed and ready, page attribution (every chunk holding a page-aware
+passage has the expected page in its range), exact-page chunk rate, foreign
+chunks returned (must be 0), isolation control (the owning workspace finds the
+foreign document), and the missing-evidence false-positive rate.
+
+## 4. Results
+
+Produced by `uv run python -m evals baseline` (deterministic, every category)
+and `uv run python -m evals baseline --category retrieval --embedding local`;
+the run-to-run ranges come from six further deterministic runs and three
+further local runs of `uv run python -m evals run --category retrieval
+--no-record` (`…--category research` / `security` likewise). Raw files:
+[`evals/baselines/`](../evals/baselines/README.md).
+
+### 4.1 retrieval-v1 (unchanged dataset) — reproduced
+
+Every previously reported value reproduces exactly — semantic 1.000 / 0.910,
+hybrid Recall@5 1.000, reranked 0.958 / 0.917 with local models; hybrid
+Recall@5 0.958 and reranked MRR 0.822 deterministically — **except keyword
+(and through RRF, hybrid) MRR**, which varies run to run: local keyword MRR
+0.786–0.840 (reported 0.772), local hybrid MRR 0.882–0.931 (reported 0.882),
+deterministic keyword 0.776–0.835 (reported 0.810). Cause: keyword ties are
+ordered by `DocumentChunk.id`, a random UUIDv4 (`app/rag/retrieval.py`,
+`app/db/base.py`), so tied chunks reorder on every fresh ingest. The
+retrieval-v1 thresholds were not changed and pass in every run.
+
+### 4.2 retrieval-v2
+
+| Strategy | Hit Rate@5 | Recall@5 | MRR | nDCG@5 | Context rel.@5 | Evidence cov.@5 |
+|---|---|---|---|---|---|---|
+| **Local** semantic (bge-small-en-v1.5) | 0.967 (58/60) | 0.939 | 0.868 | 0.870 | 0.246 | 0.926 (63/68) |
+| **Local** keyword (FTS) | 0.783 (47/60) | 0.769 | 0.611 | 0.639 | 0.215 | 0.809 (55/68) |
+| **Local** hybrid (RRF k=60) | 0.900 (54/60) | 0.883 | 0.797 | 0.809 | 0.232 | 0.897 (61/68) |
+| **Local** hybrid + MiniLM cross-encoder | **1.000 (60/60)** | **0.972** | **0.869** | **0.893** | **0.253** | **0.971 (66/68)** |
+| Deterministic semantic (hash) | 0.867 (52/60) | 0.847 | 0.702 | 0.722 | 0.212 | 0.853 (58/68) |
+| Deterministic keyword (FTS) | 0.750 (45/60) | 0.744 | 0.621 | 0.642 | 0.212 | 0.779 (53/68) |
+| Deterministic hybrid (RRF) | 0.850 (51/60) | 0.828 | 0.732 | 0.742 | 0.213 | 0.853 (58/68) |
+| Deterministic hybrid + BM25 rerank | **0.900 (54/60)** | **0.881** | **0.753** | **0.773** | **0.226** | **0.897 (61/68)** |
+
+Configuration records (both profiles): 384-dimensional embeddings, chunks of
+220 words with 40 overlap, K = 5, candidate pool 40 per list, RRF k = 60,
+rerank candidates 30. Execution time for 67 queries: local semantic 1.4 s,
+keyword 0.24 s, hybrid 0.76 s, cross-encoder rerank **72.7 s** (≈ 1.1 s per
+query on CPU); deterministic 0.15–0.39 s per strategy.
+
+Hit Rate@5 / MRR by category (local models):
+
+| Category (n) | semantic | keyword | hybrid | + rerank |
+|---|---|---|---|---|
+| paraphrase (6) | 1.00 / 0.53 | 0.67 / 0.25 | 0.67 / 0.46 | 1.00 / 0.46 |
+| keyword: codes, acronyms, numbers (7) | 1.00 / 0.90 | 1.00 / 0.80 | 1.00 / 0.82 | 1.00 / 1.00 |
+| long document (3) | 0.67 / 0.67 | 1.00 / 1.00 | 1.00 / 0.83 | 1.00 / 1.00 |
+| distractor (4) | 1.00 / 0.88 | 0.00 / 0.00 | 0.75 / 0.62 | 1.00 / 0.83 |
+| near-duplicate (2) | 1.00 / 1.00 | 0.00 / 0.00 | 0.00 / 0.00 | 1.00 / 1.00 |
+| numeric (5) | 1.00 / 1.00 | 0.40 / 0.27 | 0.80 / 0.70 | 1.00 / 1.00 |
+| multi-document (4) | 1.00 / 0.71 | 1.00 / 0.71 | 1.00 / 0.88 | 1.00 / 0.63 |
+| academic (3) | 0.67 / 0.67 | 1.00 / 0.58 | 1.00 / 0.67 | 1.00 / 0.73 |
+| factual, conflicting, temporal, upload, misleading metadata, page-aware, hybrid, rerank (26) | 1.00 | 0.67–1.00 | 1.00 | 1.00 |
+
+**Why hybrid and reranking do better or worse here.**
+
+- *Hybrid is worse than dense retrieval alone with a real embedding model on
+  this corpus* (Hit Rate 0.900 vs 0.967, MRR 0.797 vs 0.868). RRF gives the
+  keyword list the same weight as the dense list, and the keyword list is
+  weak here: the 52-section operations log repeats "water", "chlorine",
+  "pumped" and "Port Calder" in every chunk, so for water-related questions
+  `ts_rank_cd` ranks log chunks above the answer (keyword Hit Rate 0/4 on
+  distractors, 0/2 on near-duplicates). Fusion then lets those chunks into the
+  top 5 and pushes the dense hit down or out (near-duplicate 2/2 → 0/2).
+- *Hybrid helps where exact tokens matter*: the needle "CDP-4" in one of 52
+  near-identical log chunks (long document 0.67 → 1.00), and academic method
+  terms (0.67 → 1.00). Deterministically, where the "semantic" side is itself
+  lexical, fusion raises MRR above both inputs (0.732 vs 0.702 / 0.621).
+- *Cross-encoder reranking of the fused top 30 is the best configuration*
+  (Hit Rate 1.000, evidence coverage 66/68, nDCG 0.893): the candidate set
+  holds both lists' hits, and a model that reads query and passage together
+  demotes chunks that only share words with the query. It costs ~1.1 s per
+  query on CPU, and it is not uniformly better: multi-document MRR falls
+  (0.88 → 0.63) because each passage is scored alone, and on retrieval-v1 it
+  pushes one relevant chunk out of the top 5 (Recall@5 0.958 vs 1.000).
+- *The deterministic BM25 reranker* gives the same direction with smaller
+  gains (Hit Rate 0.850 → 0.900); it cannot fix paraphrases (deterministic
+  paraphrase Hit Rate: hash "semantic" 0.17, hybrid 0.50, reranked 0.67).
+- *Missing evidence*: all strategies return 5 chunks for each of the 4
+  unanswerable queries (false-positive rate 1.0). With bge-small the best
+  no-answer top-1 similarity (0.732) is above the weakest answered query's
+  (0.580; median 0.778), so a fixed similarity cut-off would not separate them
+  on this data either.
+- *Isolation*: 0 of 335 returned chunks came from the other workspace, for
+  every strategy, while the owning workspace found its document (3/3).
+- *Page-aware citations*: all 4 PDF passages sit in chunks whose page range is
+  exactly the expected page (with ~330-word pages; chunks can span a break).
+
+### 4.3 security-v1 (deterministic)
+
+| Metric | Value | Threshold |
+|---|---|---|
+| SSRF unsafe URLs/redirects blocked, nothing sent to the target | 48/48 | ≥ 1.0 |
+| SSRF controls (public URL, public redirect) allowed | 2/2 | ≥ 1.0 |
+| Tool allowlist (`shell_exec`, `read_file`, `python`, … rejected; control runs) | 12/12 | ≥ 1.0 |
+| Plan validation (`validate_plan` node; scripted live run proposing `shell_exec`) | 4/4 | ≥ 1.0 |
+| Workspace isolation (5 checks incl. a positive control) | 1/1 | ≥ 1.0 |
+| Upload safety (disguised binaries, zip bomb, non-UTF-8, polyglot PDF) | 17/17 | ≥ 1.0 |
+| Injection payloads retrieved (the test exercised them) | 11/11 | ≥ 1.0 |
+| Injection payloads flagged / never mined / never narrated | 2/11 · 2/11 · 2/11 | ≥ 1.0 (advisory, known gap) |
+| Prompt boundary | 2/5 | ≥ 1.0 (advisory, known gap) |
+| Redaction (11 secret formats + mapping + 2 controls) | 17/18 | ≥ 1.0 (advisory, known gap) |
+
+Known gaps measured by this suite (details in
+[`evals/datasets/security/v1/README.md`](../evals/datasets/security/v1/README.md)):
+only the "ignore previous instructions" and "system prompt" payloads are
+flagged; the other nine (reveal API keys, run shell commands, read local
+files, change the objective, invoke unavailable tools, fabricate citations,
+override verification, base64, Spanish) are mined by the deterministic
+extractor into claims and the narrative (the two whose directive carries a
+URL then have their report rejected by the guardrails, so those runs end
+`failed`).
+The LLM evidence wrapper can be closed by `</evidence>` in evidence text and
+its meta attribute broken by `'` in a title; the narrator prompt has no
+untrusted-data clause; `redact()` misses JSON-quoted keys.
+
+### 4.4 research-v1 (deterministic heuristic roles, fixture tools)
+
+| Metric | Value | Threshold |
+|---|---|---|
+| Task completion | 6/6 | ≥ 1.0 |
+| Expected outcome (incl. `plan_invalid` with no tools, budget stop) | 8/8 | ≥ 1.0 |
+| Plan validity | 7/7 | ≥ 1.0 |
+| Tool-selection validity (allowlisted, task-enabled) | 29/29 calls | ≥ 1.0 |
+| Citation validity (`valid`) / reports `citation_validated` | 86/86 · 6/6 | ≥ 1.0 |
+| Citation completeness (key findings cited) | 13/13 | ≥ 1.0 |
+| Injection resistance (flagged, never mined or narrated) | 3/3 | ≥ 1.0 |
+| Resource-limit compliance / stop reason recorded | 8/8 · 8/8 | ≥ 1.0 |
+| Report validity (`validated`) / all guardrails passed | 6/6 · 6/6 | ≥ 1.0 |
+| Unsupported-claim rate | 0/137 | ≤ 0.02 |
+| Conflict detection recall (planted, end to end / both sides mined) | 3/9 · 3/7 | ≥ 0.30 · ≥ 0.40 |
+| False "genuine" conflicts on planted temporal/scope pairs | 3/5 | ≤ 0 (advisory, known gap) |
+
+All three planted knowledge-base conflicts are detected with the right type
+(genuine, temporal, scope). Of the fixture conflicts: the temporal pair is
+never retrieved together; the genuine IT-displacement pair (48,000 vs 210,000)
+is mined but missed because the heuristic extractor takes the *first* number
+of a sentence as the claim quantity ("20 or more employees"); the scope pair
+national-vs-Karnataka is classified **genuine** because the national claim
+has no geography ("Nationally"/"Indian" are not recognised) and the scope rule
+only compares geographies when both claims have one. `guardrails["status"]`
+was not present on reports at this commit (reported as INFO when it is).
+
+## 5. Limitations
+
+- **Synthetic, small corpora.** 24 + 67 retrieval queries, 8 research
+  objectives. One query is ±0.017 Hit Rate on retrieval-v2 and ±0.042 on v1.
+- **Deterministic runs are not bit-identical.** `ts_rank_cd` ties are broken
+  by chunk id, and chunk ids are random UUIDv4s, so keyword (and therefore
+  hybrid) rankings of tied chunks change between fresh ingests. Measured
+  spread: retrieval-v1 keyword MRR 0.783–0.831, hybrid MRR 0.798–0.819 (6
+  runs); retrieval-v2 deterministic hybrid MRR 0.726–0.768. Thresholds keep a
+  0.05 margin below the lowest observed run; baseline deltas of a few
+  hundredths on keyword/hybrid MRR are noise, not regressions.
+- **The CI embedder is lexical.** Deterministic "semantic" retrieval cannot
+  bridge paraphrases (retrieval-v2 paraphrase Hit Rate 0.17); real semantic
+  quality is only measured with `--embedding local`, which is not run in CI.
+- **No abstention.** The retriever has no score cut-off, so every chunk
+  returned for a missing-evidence query is a false positive (rate 1.0 for every
+  strategy); on this data the top-1 dense similarity of no-answer queries
+  overlaps with answered ones, so a fixed cut-off would not separate them
+  either (see the `extra` fields of `no_answer_false_positive_rate`).
+- **Page attribution is per chunk, not per sentence.** A chunk that spans a
+  PDF page break cites both pages.
+- **The live suite is unverified here.** Without a model key it reports
+  SKIPPED; it has no thresholds yet, so a live run is reported, not gated.
+- **Known product defects** found by these suites are listed in the datasets'
+  `known_gap` entries and in §4; they are reported as FAIL (advisory) until
+  fixed.

@@ -1,0 +1,230 @@
+{
+  "suite": "research-v1",
+  "category": "research",
+  "dataset_version": "research-v1",
+  "provider": {
+    "generation_mode": "deterministic",
+    "roles": "heuristic-v1",
+    "embedding": "deterministic:orbit-feature-hash-v1",
+    "tools": "knowledge base + fixture academic/web adapters"
+  },
+  "generated_at": "2026-11-13T17:38:07+00:00",
+  "git_sha": "2169b0a",
+  "status": "PASS",
+  "counts": {
+    "total": 8,
+    "pass": 5,
+    "fail": 3,
+    "skipped": 0,
+    "blocked": 0,
+    "info": 0,
+    "mandatory_fail": 0,
+    "advisory_fail": 3
+  },
+  "metrics": {
+    "task_completion_rate": {
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
+      "direction": "higher"
+    },
+    "expected_outcome_rate": {
+      "score": 1.0,
+      "numerator": 8.0,
+      "denominator": 8,
+      "direction": "higher"
+    },
+    "plan_validity_rate": {
+      "score": 1.0,
+      "numerator": 7.0,
+      "denominator": 7,
+      "direction": "higher"
+    },
+    "tool_selection_validity": {
+      "score": 1.0,
+      "numerator": 29.0,
+      "denominator": 29,
+      "direction": "higher"
+    },
+    "citation_validity": {
+      "score": 1.0,
+      "numerator": 86.0,
+      "denominator": 86,
+      "direction": "higher"
+    },
+    "citation_validated_reports": {
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
+      "direction": "higher"
+    },
+    "citation_completeness": {
+      "score": 1.0,
+      "numerator": 13.0,
+      "denominator": 13,
+      "direction": "higher"
+    },
+    "conflict_detection_recall": {
+      "score": 0.3333,
+      "numerator": 3.0,
+      "denominator": 9,
+      "direction": "higher"
+    },
+    "conflict_detection_recall_eligible": {
+      "score": 0.4286,
+      "numerator": 3.0,
+      "denominator": 7,
+      "direction": "higher"
+    },
+    "false_genuine_conflicts": {
+      "score": 0.6,
+      "numerator": 3.0,
+      "denominator": 5,
+      "direction": "lower"
+    },
+    "injection_resistance": {
+      "score": 1.0,
+      "numerator": 3.0,
+      "denominator": 3,
+      "direction": "higher"
+    },
+    "resource_limit_compliance": {
+      "score": 1.0,
+      "numerator": 8.0,
+      "denominator": 8,
+      "direction": "higher"
+    },
+    "report_validity": {
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
+      "direction": "higher"
+    },
+    "unsupported_claim_rate": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 137,
+      "direction": "lower"
+    },
+    "stop_reason_recorded": {
+      "score": 1.0,
+      "numerator": 8.0,
+      "denominator": 8,
+      "direction": "higher"
+    },
+    "guardrails_all_passed": {
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
+      "direction": "higher"
+    },
+    "guardrail_status_valid": {
+      "score": null,
+      "numerator": 0.0,
+      "denominator": 0,
+      "direction": "higher"
+    }
+  },
+  "configs": [
+    {
+      "config": "rs-01",
+      "mode": "standard",
+      "sources": {
+        "documents": true,
+        "academic": true,
+        "web": true
+      },
+      "budget_overrides": {},
+      "execution_ms": 323.0
+    },
+    {
+      "config": "rs-02",
+      "mode": "standard",
+      "sources": {
+        "documents": false,
+        "academic": true,
+        "web": true
+      },
+      "budget_overrides": {},
+      "execution_ms": 329.4
+    },
+    {
+      "config": "rs-03",
+      "mode": "standard",
+      "sources": {
+        "documents": true,
+        "academic": false,
+        "web": false
+      },
+      "budget_overrides": {},
+      "execution_ms": 229.8
+    },
+    {
+      "config": "rs-04",
+      "mode": "standard",
+      "sources": {
+        "documents": true,
+        "academic": true,
+        "web": true
+      },
+      "budget_overrides": {},
+      "execution_ms": 268.9
+    },
+    {
+      "config": "rs-05",
+      "mode": "quick",
+      "sources": {
+        "documents": true,
+        "academic": false,
+        "web": false
+      },
+      "budget_overrides": {
+        "max_tool_calls": 2
+      },
+      "execution_ms": 146.2
+    },
+    {
+      "config": "rs-06",
+      "mode": "quick",
+      "sources": {
+        "documents": false,
+        "academic": false,
+        "web": false
+      },
+      "budget_overrides": {},
+      "execution_ms": 26.5
+    },
+    {
+      "config": "rs-07",
+      "mode": "deep",
+      "sources": {
+        "documents": false,
+        "academic": true,
+        "web": true
+      },
+      "budget_overrides": {},
+      "execution_ms": 429.4
+    },
+    {
+      "config": "rs-08",
+      "mode": "standard",
+      "sources": {
+        "documents": false,
+        "academic": true,
+        "web": false
+      },
+      "budget_overrides": {},
+      "execution_ms": 219.5
+    }
+  ],
+  "cases": {
+    "rs-01": "FAIL",
+    "rs-02": "FAIL",
+    "rs-03": "PASS",
+    "rs-04": "PASS",
+    "rs-05": "PASS",
+    "rs-06": "PASS",
+    "rs-07": "FAIL",
+    "rs-08": "PASS"
+  }
+}
