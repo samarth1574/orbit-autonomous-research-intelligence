@@ -1,0 +1,129 @@
+# -----------------------------------------------------------------------------
+# ORBIT .gitignore
+#
+# Never commit secrets, generated data, uploaded documents or build output.
+# Safe examples (.env.example, *.example) and all documentation stay tracked.
+#
+# Convention: local runtime data (uploads, vector files, exports, logs, scratch
+# databases) lives under ./var/ so it can be ignored in one place.
+# -----------------------------------------------------------------------------
+
+# --- Secrets and local environment -------------------------------------------
+.env
+.env.*
+!.env.example
+*.local
+!*.local.example
+secrets/
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+credentials.json
+service-account*.json
+.netrc
+
+# --- Local runtime data -------------------------------------------------------
+/var/
+/storage/
+/uploads/
+backend/storage/
+backend/uploads/
+/exports/
+backend/exports/
+
+# --- Generated databases ------------------------------------------------------
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+pgdata/
+/data/
+infra/**/data/
+
+# --- Vector-store files -------------------------------------------------------
+*.faiss
+chroma_db/
+.chroma/
+lancedb/
+qdrant_storage/
+/vectorstore/
+
+# --- Python -------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.langgraph_api/
+
+# --- Node / frontend ----------------------------------------------------------
+node_modules/
+.pnpm-store/
+.vite/
+dist/
+dist-ssr/
+build/
+*.tsbuildinfo
+coverage/
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Test artifacts -----------------------------------------------------------
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+/reports/
+evals/results/
+
+# --- Release build artifacts (release notes/reports in release/ stay tracked) -
+release/artifacts/
+
+# --- Temporary files and logs -------------------------------------------------
+tmp/
+.tmp/
+*.tmp
+*.bak
+*.swp
+*.swo
+logs/
+*.log
+
+# --- Docker local overrides ---------------------------------------------------
+docker-compose.override.yml
+compose.override.yml
+
+# --- OS and editors -----------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- Claude Code local settings (project-shared settings stay tracked) --------
+.claude/settings.local.json

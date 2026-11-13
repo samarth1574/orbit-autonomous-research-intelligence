@@ -1,0 +1,14 @@
+# Normalize line endings to LF in the repository.
+* text=auto eol=lf
+*.sh text eol=lf
+
+# Binary formats (also used by ingestion test fixtures)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.woff binary
+*.woff2 binary

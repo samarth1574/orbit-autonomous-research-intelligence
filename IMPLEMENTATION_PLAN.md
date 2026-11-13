@@ -1,0 +1,330 @@
+# ORBIT — Implementation Plan
+
+This plan breaks ORBIT into phases with acceptance criteria, status and
+dependencies. The requirements themselves live in
+[`docs/project-brief.md`](docs/project-brief.md); current progress lives in
+[`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+
+**Status values:** `Not started` · `In progress` · `Done` (acceptance criteria
+verified, committed and pushed) · `Blocked`
+
+A phase is only `Done` when every acceptance criterion has been checked by
+running something, not by the existence of files.
+
+## Phase overview
+
+| Phase | Name | Status | Depends on |
+|---|---|---|---|
+| 0 | GitHub and local foundation | In progress | — |
+| 1 | Architecture and contracts | Not started | 0 |
+| 2 | Backend foundation | Not started | 1 |
+| 3 | Database and identity | Not started | 2 · Docker · Clerk dev keys |
+| 4 | Document ingestion and RAG | Not started | 3 |
+| 5 | AI model/provider layer | Not started | 2 (embedding interface shared with 4) |
+| 6 | Autonomous research graph | Not started | 4, 5 |
+| 7 | Intelligence and provenance | Not started | 6 |
+| 8 | Persistence and streaming | Not started | 6 |
+| 9 | Frontend foundation and SaaS experience | Not started | 3 (auth), 1 (API contracts) |
+| 10 | Intelligence frontend | Not started | 7, 8, 9 |
+| 11 | Guardrails and evaluation | Not started | 6–10 |
+| 12 | Production and release | Not started | 11 |
+| 13 | Independent final audit | Not started | 12 |
+
+## Environment prerequisites
+
+| Requirement | Needed from | Notes |
+|---|---|---|
+| git + GitHub CLI (authenticated) | Phase 0 | Verified in Phase 0 |
+| Python 3.12+ | Phase 2 | Exact version pinned in Phase 1 after checking official support |
+| Node.js LTS + pnpm | Phase 3 (auth shell), Phase 9 | Pin with `.nvmrc` and `engines` |
+| Docker (Docker Desktop, OrbStack or Colima) | Phase 3 | PostgreSQL + pgvector via Compose; unit tests must not need Docker |
+| Free disk space | Phase 3 | Docker images, dependencies and browser test binaries need several GB |
+| Clerk development instance keys | Phase 3 | Owner places them in local `.env`; never in chat or git |
+| LLM / embedding provider keys | Phase 5 (optional) | Deterministic provider keeps everything runnable without keys |
+
+## Checkpoint procedure (every phase)
+
+1. Verify files exist locally.
+2. Run the relevant tests and checks.
+3. Inspect changed files (`git status --short`, `git diff --check`, `git diff --cached`).
+4. Run `scripts/scan-secrets.sh`.
+5. Update `PROJECT_STATUS.md` and this file.
+6. Commit with a descriptive Conventional Commit message, staging explicit paths.
+7. Push to `origin/main`.
+8. Verify the remote commit (`scripts/repo-health-check.sh`).
+
+---
+
+## Phase 0 — GitHub and local foundation
+
+**Status:** In progress · **Depends on:** —
+
+Deliverables: GitHub repository, local clone, foundation files, secrets scan,
+repository health check.
+
+Acceptance criteria:
+
+- [x] Environment inspected: OS, git, GitHub CLI, authentication, target paths, tooling
+- [x] Remote repository `orbit-autonomous-research-intelligence` exists and the authenticated account has push rights
+- [x] Local clone on persistent local disk, `origin` correct, branch `main`
+- [x] Foundation files: `.gitignore`, `.env.example`, `README.md`, `LICENSE`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md`, `CONTRIBUTING.md`
+- [x] Original brief preserved in `docs/project-brief.md` for context recovery
+- [x] Secrets scanner written and tested against planted fake secrets
+- [ ] Secrets scan clean before the first push
+- [ ] Initial commit `chore: initialize ORBIT repository` pushed and visible on the remote
+- [ ] Repository description set on GitHub
+- [ ] Repository health check committed, pushed and passing against the remote
+- [ ] Repository visibility decided by the owner (brief default: private during development)
+
+## Phase 1 — Architecture and contracts
+
+**Status:** Not started · **Depends on:** Phase 0
+
+Deliverables:
+
+- `docs/architecture.md` — system context, component diagram, data flow, deployment view
+- `docs/database-design.md` — entities, relationships, indexes, workspace scoping, JSONB usage
+- `docs/api-design.md` — REST contract, error envelope, auth and ownership rules per endpoint, SSE event schema
+- `docs/research-engine.md` — LangGraph state, all 20 pipeline nodes, edges, per-mode budgets, stopping logic
+- `docs/security-model.md` — trust boundaries, threat model, prompt-injection, SSRF, upload, secret handling
+- `docs/decisions/` — ADRs (at least: monorepo layout, durable execution and queue, auth provider, model-provider abstraction, Python/JS dependency tooling, PDF parser licensing)
+- `docs/known-limitations.md`
+- Dependency baseline chosen from official documentation of current stable releases
+
+Acceptance criteria:
+
+- [ ] Every core entity in the brief (Part 4.2) is either modelled or explicitly merged/deferred with a reason
+- [ ] Every private table has an enforceable workspace relationship
+- [ ] Every endpoint lists its authentication and workspace-ownership rule
+- [ ] Research graph defines hard limits for Quick, Standard and Deep
+- [ ] Security model covers every item in brief Part 11
+- [ ] Docs are internally consistent (names of entities, endpoints and env variables match)
+
+## Phase 2 — Backend foundation
+
+**Status:** Not started · **Depends on:** Phase 1
+
+Deliverables: `backend/` package with lockfile, FastAPI app factory, typed
+settings with environment validation, structured logging with redaction,
+consistent error envelope, `GET /api/health` and `GET /api/ready`, SQLAlchemy
+engine/session lifecycle, Alembic initialised, lint and type-check config,
+pytest suite, backend CI workflow.
+
+Acceptance criteria:
+
+- [ ] `pytest` passes without Docker or network access
+- [ ] Lint and type check pass with no suppressions added to silence real errors
+- [ ] Production settings refuse to start when required configuration is missing or dev auth is enabled
+- [ ] Error responses never include stack traces, secrets, database URLs or filesystem paths
+- [ ] Readiness reports dependency state without leaking connection details
+- [ ] CI runs backend lint, type check and tests and fails on any failure
+
+## Phase 3 — Database and identity
+
+**Status:** Not started · **Depends on:** Phase 2, Docker, Clerk development keys
+
+Deliverables: Docker Compose PostgreSQL + pgvector with health check and
+volume, initial migrations (users, workspaces, memberships), Clerk JWT
+verification (signature via JWKS, `exp`, `nbf`, `iss`, `azp`/audience, `sub`),
+development identity gated on an explicit dev/test setting, idempotent
+user/workspace provisioning, workspace-scoped data-access layer,
+`GET /api/auth/me`, minimal frontend shell with ClerkProvider and a protected
+route to prove the end-to-end flow.
+
+Acceptance criteria:
+
+- [ ] Migrations upgrade and downgrade cleanly on an empty database (tested)
+- [ ] Concurrent first logins create exactly one user and one personal workspace
+- [ ] Invalid, expired, wrong-issuer and wrong-party tokens are rejected (tested)
+- [ ] IDOR tests: foreign and unknown resources return the same response
+- [ ] Browser-supplied `user_id`/`workspace_id` are never used for authorization
+- [ ] Dev identity cannot be enabled in production (tested)
+
+## Phase 4 — Document ingestion and RAG
+
+**Status:** Not started · **Depends on:** Phase 3
+
+Deliverables: upload API with size limits and content-based type detection;
+PDF (page-aware), TXT, Markdown and DOCX parsing; normalization, empty-content
+filtering, configurable chunking with overlap, content-hash deduplication;
+embedding interface with a deterministic embedder; pgvector storage and index;
+PostgreSQL full-text search; Reciprocal Rank Fusion; optional reranker
+interface; backend-owned evidence/citation registry; deterministic retrieval
+evaluation dataset and metrics (Recall@K, Precision@K, MRR, NDCG).
+
+Acceptance criteria:
+
+- [ ] Every chunk traces back to document, page/section, workspace and source
+- [ ] There is no code path that runs a vector or keyword query without a workspace filter (tested)
+- [ ] Files whose content does not match an allowed type are rejected regardless of extension
+- [ ] Semantic, keyword, hybrid and reranked strategies are selectable and tested
+- [ ] Retrieval metrics are computed from the dataset and reported as measured
+
+## Phase 5 — AI model/provider layer
+
+**Status:** Not started · **Depends on:** Phase 2
+
+Deliverables: provider interface with capability flags; Anthropic, OpenAI,
+OpenAI-compatible and deterministic adapters; per-role model configuration
+(planner, synthesis, verification, embedding, reranker); structured output
+with schema validation and bounded repair; timeouts, retries with backoff and
+an error taxonomy; model benchmark harness skeleton.
+
+Acceptance criteria:
+
+- [ ] Research code depends only on the interface, never on a provider SDK
+- [ ] Deterministic provider output is labelled as test-generated everywhere it surfaces
+- [ ] Missing or failing providers produce explicit errors, never silent success
+- [ ] Live-provider tests report SKIPPED when credentials are absent
+
+## Phase 6 — Autonomous research graph
+
+**Status:** Not started · **Depends on:** Phases 4, 5
+
+Deliverables: bounded LangGraph state graph implementing the 20-step pipeline;
+validated planner (max steps, allowed tools only); tool registry and adapters
+(web search, Semantic Scholar/arXiv, URL extraction, knowledge-base and document
+search); evidence normalization and deduplication; claim extraction; coverage
+and gap analysis; prioritized, bounded follow-up loop; conflict classification
+and resolution; claim verification; stopping logic with a recorded reason;
+Quick/Standard/Deep budgets.
+
+Acceptance criteria:
+
+- [ ] A full deterministic research run completes in tests without network access
+- [ ] Every budget limit (plan revisions, follow-ups, tool calls, sources, runtime, evidence, report length) is enforced and tested
+- [ ] Unsupported tools in a plan are rejected
+- [ ] Injected instructions inside retrieved content do not change tool selection (tested)
+- [ ] Different reporting periods or scopes are not classified as contradictions (tested)
+
+## Phase 7 — Intelligence and provenance
+
+**Status:** Not started · **Depends on:** Phase 6
+
+Deliverables: source quality and diversity scoring, evidence clustering, claim
+dependencies, confidence decomposition, provenance graph (nodes and edges),
+research coverage, reproducibility metadata, structured 16-section report,
+Markdown and JSON export.
+
+Acceptance criteria:
+
+- [ ] Every citation resolves Citation → Evidence → Source → document or URL
+- [ ] A report cannot be marked citation-validated if any link fails (tested)
+- [ ] Any report statement can be traced back to its objective step (tested via API)
+- [ ] Scoring heuristics are documented and deterministic for a fixed input
+
+## Phase 8 — Persistence and streaming
+
+**Status:** Not started · **Depends on:** Phase 6
+
+Deliverables: worker process and durable job queue (choice recorded in an
+ADR), LangGraph PostgreSQL checkpointer, persisted research events with
+monotonic IDs, SSE endpoint with typed events, `Last-Event-ID` replay,
+heartbeats and safe error events, cancellation, restart tests.
+
+Acceptance criteria:
+
+- [ ] Closing the browser does not stop a running task
+- [ ] Reconnecting replays missed events without re-executing work
+- [ ] Completed tasks, reports and events survive an API and worker restart (tested)
+- [ ] In-flight recovery is claimed only if a test kills and resumes a worker mid-run
+- [ ] Cancellation semantics are documented and tested
+
+## Phase 9 — Frontend foundation and SaaS experience
+
+**Status:** Not started · **Depends on:** Phase 3 (auth), Phase 1 (API contracts)
+
+Deliverables: Vite + React + strict TypeScript, Tailwind, accessible component
+primitives, router, TanStack Query, centralized API client with auth and
+cancellation, design system, responsive navigation, Dashboard, New Research,
+Research Workspace with live timeline, History, Sources, Analytics, Settings,
+Vitest + React Testing Library tests.
+
+Acceptance criteria:
+
+- [ ] Type check passes with no `any`, `@ts-ignore` or assertion workarounds
+- [ ] Every metric shown comes from the backend; empty and low-sample states exist
+- [ ] Switching tasks cancels requests and never shows another task's data (tested)
+- [ ] Layouts work on mobile, tablet and desktop; reduced motion respected
+
+## Phase 10 — Intelligence frontend
+
+**Status:** Not started · **Depends on:** Phases 7, 8, 9
+
+Deliverables: Research Intelligence panels (coverage, source quality and
+diversity, confidence decomposition, conflicts, gaps, stopping, plan evolution,
+reproducibility), Provenance Explorer, Claim Detail, Evidence Explorer, Report
+Viewer with sanitized Markdown, Export UI.
+
+Acceptance criteria:
+
+- [ ] Citation links navigate to the underlying evidence and source (tested)
+- [ ] No raw HTML from models or sources is rendered unsanitized (tested)
+- [ ] Exports download the persisted report, not a client-side reconstruction
+
+## Phase 11 — Guardrails and evaluation
+
+**Status:** Not started · **Depends on:** Phases 6–10
+
+Deliverables: citation checks, claim grounding, prompt-injection protections,
+tool-output validation, resource limits, redaction, SSRF and upload hardening,
+rate limiting, deterministic evaluation dataset and metrics, live evaluation
+(SKIPPED/BLOCKED without credentials), CI gates including gitleaks.
+
+Acceptance criteria:
+
+- [ ] Adversarial fixtures (injection, SSRF targets, oversized and disguised uploads) are blocked (tested)
+- [ ] CI fails when any mandatory gate fails, including evaluation thresholds
+- [ ] Missing live providers never produce PASS
+
+## Phase 12 — Production and release
+
+**Status:** Not started · **Depends on:** Phase 11
+
+Deliverables: Dockerfiles (non-root, health checks, graceful shutdown), full
+Compose stack, environment separation, security audit, API contract tests,
+Playwright end-to-end tests, performance baseline, deterministic labelled
+demo, screenshots of the running app, release report, deployment readiness
+notes.
+
+Acceptance criteria:
+
+- [ ] `docker compose up --build` brings up a working stack from a clean clone
+- [ ] Security audit has no unresolved high-severity findings
+- [ ] Demo runs without paid credentials and is labelled as a fixture
+
+## Phase 13 — Independent final audit
+
+**Status:** Not started · **Depends on:** Phase 12
+
+Deliverables: traced execution paths, challenged security controls and
+benchmarks, verified persistence, removed dead code, fixed confirmed critical
+defects, complete test run, feature freeze, final release commit.
+
+Acceptance criteria:
+
+- [ ] Zero known critical defects; remaining issues listed in `docs/known-limitations.md`
+- [ ] Full test and evaluation suite passes in CI on the release commit
+
+---
+
+## Appendix — Making the repository public
+
+Do this only after Phase 12's security audit and Phase 13's final audit.
+
+1. Confirm no unresolved high-severity security findings.
+2. Scan the working tree (`scripts/scan-secrets.sh`) **and the full git history**
+   with gitleaks. History matters: a secret removed in a later commit is still
+   public once the repository is.
+3. Rotate any credential that was ever committed, even briefly.
+4. Review README, docs, screenshots and fixtures for personal or private data.
+5. Confirm CI is green on `main`.
+6. Enable GitHub secret scanning with push protection and Dependabot alerts.
+7. Change visibility, either in the GitHub UI
+   (**Settings → General → Danger Zone → Change repository visibility**) or with:
+
+   ```bash
+   gh repo edit samarth1574/orbit-autonomous-research-intelligence --visibility public --accept-visibility-change-consequences
+   ```
+
+8. Add topics and a social preview image; pin the repository on the profile.
