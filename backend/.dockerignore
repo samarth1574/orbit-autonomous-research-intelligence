@@ -1,0 +1,22 @@
+# Build context for backend/Dockerfile: only what the image needs.
+# Never send secrets, local environments or runtime data to the Docker daemon.
+.env
+.env.*
+*.pem
+*.key
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+var/
+storage/
+uploads/
+exports/
+Dockerfile
+.dockerignore

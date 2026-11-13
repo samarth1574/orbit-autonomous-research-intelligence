@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "completion/**"]
   pull_request:
 
 permissions:
@@ -12,16 +12,44 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Every action is pinned to an exact release published at least two weeks
+# before it was adopted (checked with `gh api repos/<owner>/<repo>/releases`).
+
 jobs:
   repository:
     name: Repository checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Secrets scan (pattern-based; gitleaks is added in Phase 11)
+      - name: Secrets scan (pattern-based; gitleaks runs in its own job)
         run: scripts/scan-secrets.sh
       - name: Validate Docker Compose file
         run: POSTGRES_PASSWORD=ci-validate-only docker compose config --quiet
+
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz as published in the release metadata.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # scan the full history, not only the last commit
+      - name: Install gitleaks (pinned release, checksum verified)
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          "$RUNNER_TEMP/gitleaks/gitleaks" version
+      - name: Scan git history (findings are redacted in the log)
+        run: |
+          "$RUNNER_TEMP/gitleaks/gitleaks" git . --config .gitleaks.toml \
+            --redact --no-banner --verbose --exit-code 1
 
   backend:
     name: Backend (lint, types, tests)
@@ -79,7 +107,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@v6.1.0
         with:
           package_json_file: frontend/package.json
       - uses: actions/setup-node@v7.1.0
@@ -97,3 +125,149 @@ jobs:
         run: pnpm test
       - name: Production build
         run: pnpm build
+
+  e2e:
+    name: End-to-end (Playwright, deterministic stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Throwaway credentials for the CI-only service container below.
+      POSTGRES_USER: orbit
+      POSTGRES_PASSWORD: ci-only-not-a-secret
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      E2E_POSTGRES_DB: orbit_e2e
+      E2E_SKIP_INSTALL: "1"
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: orbit
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: orbit_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orbit -d orbit_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.8"
+          python-version: "3.13"
+          enable-cache: true
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install locked dependencies
+        run: |
+          (cd backend && uv sync --frozen)
+          (cd frontend && pnpm install --frozen-lockfile)
+      - name: Resolve the Playwright version
+        id: playwright
+        working-directory: frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium and its system libraries
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Chromium system libraries (browser restored from cache)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: frontend
+        run: pnpm exec playwright install-deps chromium
+      - name: Start the stack (migrate, API, worker, web app) and wait for readiness
+        run: scripts/e2e-stack.sh start
+      - name: Run the Playwright suite
+        run: |
+          eval "$(scripts/e2e-stack.sh env)"
+          cd frontend
+          pnpm exec playwright test
+      - name: Stop the stack
+        if: always()
+        run: scripts/e2e-stack.sh stop
+      - name: Upload the Playwright report, traces and stack logs
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            var/e2e/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  containers:
+    name: Containers (build + Compose smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Write a throwaway .env for the smoke test
+        run: |
+          cat > .env <<'EOF'
+          POSTGRES_PASSWORD=ci-smoke-only-not-a-secret
+          APP_ENV=development
+          DEV_AUTH_ENABLED=true
+          VITE_AUTH_MODE=dev
+          LLM_PROVIDER=deterministic
+          EMBEDDING_PROVIDER=deterministic
+          RERANKER_PROVIDER=lexical
+          EOF
+      - name: Build the backend and web images
+        env:
+          ORBIT_GIT_SHA: ${{ github.sha }}
+        run: docker compose build
+      - name: Images run as non-root users
+        run: |
+          test "$(docker run --rm --entrypoint id orbit-backend:local -u)" != "0"
+          test "$(docker run --rm --entrypoint id orbit-web:local -u)" != "0"
+      - name: Start the full stack
+        run: docker compose up -d
+      - name: Wait for the API and the web app to report healthy
+        run: |
+          for service in api web; do
+            for attempt in $(seq 1 60); do
+              status="$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q "$service")" 2>/dev/null || true)"
+              [ "$status" = "healthy" ] && break
+              sleep 3
+            done
+            echo "$service: $status"
+            [ "$status" = "healthy" ]
+          done
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq migrate)")" = "0"
+          test "$(docker inspect --format '{{.State.Status}}' "$(docker compose ps -q worker)")" = "running"
+      - name: Smoke test (health, readiness, web index, SPA deep link, dev identity)
+        run: |
+          check() { # url expected-status
+            code="$(curl -s -o /tmp/body -w '%{http_code}' "${@:3}" "$1")"
+            echo "$code $1"; [ "$code" = "$2" ]
+          }
+          check http://localhost:8000/api/health 200
+          grep -q '"status":"ok"' /tmp/body
+          check http://localhost:8000/api/ready 200
+          grep -q '"database":"ok"' /tmp/body
+          check http://localhost:8080/ 200
+          grep -q '<div id="root">' /tmp/body
+          check http://localhost:8080/research/00000000-0000-4000-8000-000000000000/report 200
+          grep -q '<div id="root">' /tmp/body
+          check http://localhost:8080/healthz 200
+          check http://localhost:8000/api/research 401
+          check http://localhost:8000/api/research 200 -H 'X-Dev-User: dev-alice'
+      - name: Compose logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes --remove-orphans

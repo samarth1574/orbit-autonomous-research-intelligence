@@ -1,9 +1,69 @@
-# ORBIT local development stack.
-#   cp .env.example .env   # then set POSTGRES_PASSWORD
-#   docker compose up -d db
-# The API, worker and web app services are added in Phase 12. Without Docker,
-# scripts/dev-postgres.sh provides the same PostgreSQL + pgvector locally.
+# ORBIT local stack (mirrors the production topology: static web app, API,
+# worker and PostgreSQL + pgvector). No secret lives in this file: values come
+# from `.env` (git-ignored) or the shell.
+#
+#   cp .env.example .env          # then set POSTGRES_PASSWORD (and keys you have)
+#   docker compose up -d db       # database only (local development without containers)
+#   docker compose up -d --build  # full stack: db → migrate → api + worker → web
+#
+# Full stack without Clerk keys: set DEV_AUTH_ENABLED=true and VITE_AUTH_MODE=dev
+# in .env (development identity; refused when APP_ENV=production).
+# Web app http://localhost:8080 · API http://localhost:8000 (both on 127.0.0.1 only).
+# Without Docker, scripts/dev-postgres.sh provides the same PostgreSQL + pgvector.
 name: orbit
+
+x-backend-build: &backend-build
+  context: ./backend
+  args:
+    # local-ml = fastembed (local embeddings/reranker; weights download on first use)
+    EXTRAS: ${ORBIT_BACKEND_EXTRAS:-local-ml}
+    # Commit recorded in report reproducibility metadata, e.g. ORBIT_GIT_SHA=$(git rev-parse HEAD)
+    ORBIT_GIT_SHA: ${ORBIT_GIT_SHA:-unknown}
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  # The stack's web origin; override with COMPOSE_CORS_ALLOWED_ORIGINS.
+  CORS_ALLOWED_ORIGINS: ${COMPOSE_CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+  # Always the db service (a DATABASE_URL in .env is meant for the host, not containers).
+  DATABASE_URL: ""
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-orbit}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:-orbit}
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+  DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+  CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
+  CLERK_ISSUER: ${CLERK_ISSUER:-}
+  CLERK_JWKS_URL: ${CLERK_JWKS_URL:-}
+  CLERK_AUTHORIZED_PARTIES: ${CLERK_AUTHORIZED_PARTIES:-}
+  DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
+  LLM_PROVIDER: ${LLM_PROVIDER:-deterministic}
+  LLM_MODEL: ${LLM_MODEL:-}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+  PLANNER_MODEL: ${PLANNER_MODEL:-}
+  SYNTHESIS_MODEL: ${SYNTHESIS_MODEL:-}
+  VERIFICATION_MODEL: ${VERIFICATION_MODEL:-}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-180}
+  LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-3}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+  EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+  EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-384}
+  RERANKER_ENABLED: ${RERANKER_ENABLED:-true}
+  RERANKER_PROVIDER: ${RERANKER_PROVIDER:-local}
+  RERANKER_MODEL: ${RERANKER_MODEL:-}
+  ACADEMIC_SEARCH_ENABLED: ${ACADEMIC_SEARCH_ENABLED:-true}
+  WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-}
+  WEB_SEARCH_API_KEY: ${WEB_SEARCH_API_KEY:-}
+  SEMANTIC_SCHOLAR_API_KEY: ${SEMANTIC_SCHOLAR_API_KEY:-}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+  CHUNK_SIZE_WORDS: ${CHUNK_SIZE_WORDS:-220}
+  CHUNK_OVERLAP_WORDS: ${CHUNK_OVERLAP_WORDS:-40}
+  STORAGE_DIR: /data
 
 services:
   db:
@@ -23,5 +83,76 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # One-off: applies Alembic migrations, then exits. api and worker start only
+  # after it completed successfully.
+  migrate:
+    image: orbit-backend:local
+    build: *backend-build
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: orbit-backend:local
+    build: *backend-build
+    init: true
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:${COMPOSE_API_PORT:-8000}:8000"
+    volumes:
+      - storage:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "docker/healthcheck.py", "--ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    image: orbit-backend:local
+    build: *backend-build
+    init: true
+    command: ["python", "-m", "app.workers"]
+    environment: *backend-env
+    volumes:
+      - storage:/data # uploaded files written by the API, read by the worker
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # The worker finishes its current job on SIGTERM; unfinished runs resume from
+    # their checkpoint on the next start.
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  web:
+    image: orbit-web:local
+    build:
+      context: ./frontend
+      args:
+        # Public, compiled into the bundle. The browser calls the API directly.
+        VITE_API_BASE_URL: ${COMPOSE_API_ORIGIN:-http://localhost:8000}
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-dev}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+        VITE_DEV_USERS: ${VITE_DEV_USERS:-}
+        VITE_MAX_UPLOAD_MB: ${VITE_MAX_UPLOAD_MB:-25}
+    ports:
+      - "127.0.0.1:${COMPOSE_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  storage:

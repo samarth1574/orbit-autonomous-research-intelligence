@@ -1,0 +1,17 @@
+# gitleaks configuration (CI job `gitleaks`, pinned release; see .github/workflows/ci.yml).
+# Uses gitleaks' default rules. The allowlist holds only values that are
+# documented, intentionally public throwaway strings — never real credentials.
+title = "ORBIT"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented throwaway CI database passwords and the CHANGE_ME placeholder"
+regexTarget = "line"
+regexes = [
+  '''ci-only-not-a-secret''',
+  '''ci-smoke-only-not-a-secret''',
+  '''ci-validate-only''',
+  '''CHANGE_ME''',
+]

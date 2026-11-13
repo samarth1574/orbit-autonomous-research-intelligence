@@ -1,0 +1,17 @@
+# Build context for frontend/Dockerfile: sources and lockfile only.
+# Never send secrets, dependencies or build output to the Docker daemon.
+.env
+.env.*
+!.env.example
+*.local
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.vite/
+*.tsbuildinfo
+e2e/
+Dockerfile
+.dockerignore
