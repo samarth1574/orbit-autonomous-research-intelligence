@@ -109,7 +109,8 @@ There is nothing to run yet beyond repository tooling:
 ```bash
 git clone https://github.com/samarth1574/orbit-autonomous-research-intelligence.git
 cd orbit-autonomous-research-intelligence
-scripts/scan-secrets.sh
+scripts/repo-health-check.sh   # local disk, remote, branch, tracked files, secrets, GitHub backup
+scripts/scan-secrets.sh        # secrets scan on its own
 ```
 
 Configuration is documented in [`.env.example`](.env.example). Copy it to

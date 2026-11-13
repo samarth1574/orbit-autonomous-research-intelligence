@@ -13,7 +13,10 @@ _Last updated: 2026-11-13_
 | Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence |
 | Local path | `~/Orbit` |
 | Branch | `main` |
-| Current commit | The initial commit contains this file; see `git log -1` |
+| Initial commit | `25444b8` — `chore: initialize ORBIT repository` |
+| Visibility | Private (changed from public on 2026-11-13 at the owner's request) |
+| Description | Set on GitHub to the description in the brief |
+| Pushed to GitHub | **Not yet** — see "In progress" |
 
 ## Completed
 
@@ -27,18 +30,27 @@ _Last updated: 2026-11-13_
 - `scripts/scan-secrets.sh` written and tested in a scratch repository: every
   planted fake secret was detected, no matched values were printed, and
   placeholders and kebab-case words were not flagged.
+- Initial commit `25444b8` created from explicitly staged paths after a clean
+  secrets scan and `git diff --cached --check`.
+- Repository set to private and its description set, via the GitHub CLI.
+- `scripts/repo-health-check.sh` written, tested and committed locally.
 
 ## In progress
 
-- Initial commit `chore: initialize ORBIT repository`, push and remote
-  verification.
-- Repository health check (Phase 0, step 5).
+- **First push to GitHub.** The automated push was blocked by the agent's
+  permission policy, so the owner must either run `git push -u origin main`
+  or allow `git push` for the agent. Until then the GitHub copy is empty and
+  nothing is backed up remotely.
+- After the push: run `scripts/repo-health-check.sh` (online) and confirm
+  `origin/main` matches local `HEAD`.
 
 ## Last successful test run
 
 - 2026-11-13 — `scripts/scan-secrets.sh` self-test in a scratch repository: pass.
 - 2026-11-13 — `scripts/scan-secrets.sh` on this repository before the first
   commit: clean.
+- 2026-11-13 — `scripts/repo-health-check.sh --offline`: failure paths verified
+  (uncommitted file, wrong remote, planted secret, bad argument).
 
 ## Environment (inspected 2026-11-13)
 
@@ -62,8 +74,9 @@ _Last updated: 2026-11-13_
 2. **Local path is `~/Orbit`**, the folder this work session is bound to, rather
    than `~/Projects/orbit` (which did not exist). Git stores no absolute paths,
    so the folder can be moved later without affecting the repository.
-3. **Visibility.** The brief asks for a private repository during development;
-   the repository is currently **public**. Awaiting the owner's decision.
+3. **Visibility.** The repository was created public; it was switched to
+   private before the first push, as the brief requires. Steps for going public
+   after the final audit are in `IMPLEMENTATION_PLAN.md` (appendix).
 
 ## Blockers and risks
 
@@ -81,8 +94,10 @@ _Last updated: 2026-11-13_
 
 ## Next exact action
 
-1. Push the initial commit and verify it on the remote.
-2. Add, commit, push and run `scripts/repo-health-check.sh`.
-3. Then start Phase 1: `docs/architecture.md`, `docs/database-design.md`,
+1. Push `main` (both Phase 0 commits) to GitHub.
+2. Run `scripts/repo-health-check.sh` and confirm it reports `health check: OK`.
+3. Record the verified push here and mark Phase 0 `Done` in
+   `IMPLEMENTATION_PLAN.md` (rides along with the first Phase 1 commit).
+4. Then start Phase 1: `docs/architecture.md`, `docs/database-design.md`,
    `docs/api-design.md`, `docs/research-engine.md`, `docs/security-model.md`,
    `docs/decisions/`, `docs/known-limitations.md`.

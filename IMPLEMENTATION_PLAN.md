@@ -70,11 +70,13 @@ Acceptance criteria:
 - [x] Foundation files: `.gitignore`, `.env.example`, `README.md`, `LICENSE`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md`, `CONTRIBUTING.md`
 - [x] Original brief preserved in `docs/project-brief.md` for context recovery
 - [x] Secrets scanner written and tested against planted fake secrets
-- [ ] Secrets scan clean before the first push
-- [ ] Initial commit `chore: initialize ORBIT repository` pushed and visible on the remote
-- [ ] Repository description set on GitHub
-- [ ] Repository health check committed, pushed and passing against the remote
-- [ ] Repository visibility decided by the owner (brief default: private during development)
+- [x] Secrets scan clean before the first push
+- [x] Initial commit `chore: initialize ORBIT repository` created (`25444b8`)
+- [ ] Initial commit pushed and visible on the remote
+- [x] Repository description set on GitHub
+- [x] Repository visibility: private during development (owner decision, 2026-11-13)
+- [x] Repository health check written, tested and committed
+- [ ] Repository health check passing against the remote after the push
 
 ## Phase 1 — Architecture and contracts
 
