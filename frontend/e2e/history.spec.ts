@@ -12,10 +12,11 @@ test.describe("History", () => {
     await page.goto("/history");
     await page.getByLabel("Search objectives").fill(marker);
     await expect(page).toHaveURL(new RegExp(`q=${marker}`));
-    const result = page.getByRole("link", { name: new RegExp(marker) });
+    // Scoped to the page body: the sidebar's "Recent" list links the same task.
+    const result = page.getByRole("main").getByRole("link", { name: new RegExp(marker) });
     await expect(result).toHaveCount(1);
 
-    await page.getByLabel("Mode").selectOption("quick");
+    await page.getByLabel("Mode", { exact: true }).selectOption("quick");
     await expect(result).toBeVisible();
 
     await result.click();

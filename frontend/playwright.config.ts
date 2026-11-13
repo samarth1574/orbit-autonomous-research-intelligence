@@ -2,12 +2,15 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * End-to-end specs run against a live ORBIT stack (API + worker + web app)
- * in development auth mode: VITE_AUTH_MODE=dev on the web app and
- * APP_ENV=development + DEV_AUTH_ENABLED=true on the API.
+ * in development auth mode with the deterministic provider. The repository's
+ * `scripts/e2e-stack.sh` starts one and prints the variables the specs read
+ * (E2E_BASE_URL, E2E_API_URL, E2E_WORKER_PID_FILE):
  *
- *   E2E_BASE_URL=http://localhost:5173 pnpm e2e
+ *   ../scripts/e2e-stack.sh run               # start, run this suite, stop
  *
+ * Without E2E_BASE_URL / E2E_API_URL every spec is skipped (reported as skipped).
  * Browsers are not bundled: install Chromium once with `pnpm exec playwright install chromium`.
+ * `e2e/docs-screenshots.ts` is not part of this suite (see playwright.screenshots.config.ts).
  */
 const baseURL = process.env.E2E_BASE_URL;
 
