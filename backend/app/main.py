@@ -14,15 +14,19 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health
+from app.api import auth, health
+from app.auth.clerk import ClerkVerifier, JWKSCache
+from app.auth.dev import DEV_USER_HEADER
 from app.core.config import Settings, ensure_safe_configuration, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.core.ratelimit import TokenBucketLimiter
 from app.db.session import Database
 
 logger = logging.getLogger("orbit.app")
@@ -49,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await app.state.http.aclose()
             await app.state.database.dispose()
 
     docs_enabled = not settings.is_production
@@ -64,14 +69,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     database = Database(settings)
     app.state.database = database
     app.state.readiness_checks = {"database": database.ping}
+    # Shared outbound HTTP client (JWKS fetches); research tools use their own
+    # SSRF-guarded client.
+    app.state.http = httpx.AsyncClient(follow_redirects=False)
+    app.state.clerk_verifier = _build_clerk_verifier(settings, app.state.http)
+    app.state.request_limiter = TokenBucketLimiter(capacity=300, per_seconds=60)
 
+    allowed_headers = ["Authorization", "Content-Type", REQUEST_ID_HEADER, "Last-Event-ID"]
+    if settings.dev_auth_active:
+        allowed_headers.append(DEV_USER_HEADER)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=False,  # bearer tokens, not cookies
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER, "Last-Event-ID"],
-        expose_headers=[REQUEST_ID_HEADER],
+        allow_headers=allowed_headers,
+        expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
     )
     # Added last, so it is the outermost user middleware: every response,
     # including CORS preflights and unhandled errors, carries a request ID.
@@ -79,4 +92,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     return app
+
+
+def _build_clerk_verifier(settings: Settings, http: httpx.AsyncClient) -> ClerkVerifier | None:
+    """None when Clerk is not configured: bearer tokens are then always rejected."""
+    if not (
+        settings.clerk_issuer and settings.clerk_jwks_url and settings.clerk_authorized_parties
+    ):
+        return None
+    jwks = JWKSCache(settings.clerk_jwks_url, http, ttl_seconds=settings.clerk_jwks_cache_seconds)
+    return ClerkVerifier(
+        issuer=settings.clerk_issuer,
+        authorized_parties=settings.clerk_authorized_parties,
+        jwks=jwks,
+    )

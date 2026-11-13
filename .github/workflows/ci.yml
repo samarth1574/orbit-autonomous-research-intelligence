@@ -20,10 +20,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Secrets scan (pattern-based; gitleaks is added in Phase 11)
         run: scripts/scan-secrets.sh
+      - name: Validate Docker Compose file
+        run: POSTGRES_PASSWORD=ci-validate-only docker compose config --quiet
 
   backend:
     name: Backend (lint, types, tests)
     runs-on: ubuntu-latest
+    env:
+      # Throwaway credentials for the CI-only service container below.
+      POSTGRES_USER: orbit
+      POSTGRES_PASSWORD: ci-only-not-a-secret
+      POSTGRES_DB: orbit_test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: orbit
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: orbit_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orbit -d orbit_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     defaults:
       run:
         working-directory: backend
@@ -42,5 +60,13 @@ jobs:
         run: uv run --frozen ruff format --check .
       - name: Type check (mypy strict)
         run: uv run --frozen mypy
-      - name: Tests
-        run: uv run --frozen pytest
+      - name: Tests (including PostgreSQL + pgvector integration tests)
+        run: |
+          export ORBIT_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}"
+          uv run --frozen pytest
+      - name: Fail if database tests were skipped
+        run: |
+          export ORBIT_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}"
+          if uv run --frozen pytest -m db -q -rs 2>&1 | grep -q "SKIPPED"; then
+            echo "database tests were skipped in CI"; exit 1
+          fi

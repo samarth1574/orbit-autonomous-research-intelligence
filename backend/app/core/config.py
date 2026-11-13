@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, SecretStr, field_validator
@@ -28,6 +29,28 @@ class AppEnv(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
     PRODUCTION = "production"
+
+
+class LLMProviderKind(StrEnum):
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+    OPENAI_COMPATIBLE = "openai_compatible"
+    DETERMINISTIC = "deterministic"
+
+
+class EmbeddingProviderKind(StrEnum):
+    DETERMINISTIC = "deterministic"  # feature hashing; offline, lexical only
+    LOCAL = "local"  # fastembed ONNX model (extra: local-ml)
+    OPENAI = "openai"
+    OPENAI_COMPATIBLE = "openai_compatible"
+
+
+class RerankerKind(StrEnum):
+    LEXICAL = "lexical"  # deterministic term-overlap scorer
+    LOCAL = "local"  # fastembed cross-encoder (extra: local-ml)
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class ConfigurationError(RuntimeError):
@@ -71,7 +94,41 @@ class Settings(BaseSettings):
     clerk_issuer: str | None = None
     clerk_jwks_url: str | None = None
     clerk_authorized_parties: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    clerk_jwks_cache_seconds: int = Field(default=3600, ge=60, le=86400)
     dev_auth_enabled: bool = False
+
+    # --- Model providers (see docs/decisions/0004) ---------------------------------
+    llm_provider: LLMProviderKind = LLMProviderKind.DETERMINISTIC
+    llm_model: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_base_url: str | None = None
+    planner_model: str | None = None
+    synthesis_model: str | None = None
+    verification_model: str | None = None
+    llm_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    llm_max_retries: int = Field(default=3, ge=0, le=8)
+
+    embedding_provider: EmbeddingProviderKind = EmbeddingProviderKind.DETERMINISTIC
+    embedding_model: str | None = None
+    embedding_api_key: SecretStr | None = None
+    embedding_base_url: str | None = None
+    embedding_dimensions: int = Field(default=384, ge=8, le=2000)
+
+    reranker_enabled: bool = False
+    reranker_provider: RerankerKind = RerankerKind.LEXICAL
+    reranker_model: str | None = None
+
+    # --- RAG -----------------------------------------------------------------------
+    storage_dir: Path = Field(default_factory=lambda: _REPO_ROOT / "var")
+    max_upload_mb: int = Field(default=25, ge=1, le=200)
+    chunk_size_words: int = Field(default=220, ge=50, le=2000)
+    chunk_overlap_words: int = Field(default=40, ge=0, le=500)
+
+    # --- Research tools --------------------------------------------------------------
+    academic_search_enabled: bool = True
+    web_search_provider: str | None = None
+    web_search_api_key: SecretStr | None = None
+    semantic_scholar_api_key: SecretStr | None = None
 
     @field_validator("cors_allowed_origins", "clerk_authorized_parties", mode="before")
     @classmethod
@@ -79,7 +136,24 @@ class Settings(BaseSettings):
         return _split_csv(value)
 
     @field_validator(
-        "database_url", "clerk_secret_key", "clerk_issuer", "clerk_jwks_url", mode="before"
+        "database_url",
+        "clerk_secret_key",
+        "clerk_issuer",
+        "clerk_jwks_url",
+        "llm_model",
+        "llm_api_key",
+        "llm_base_url",
+        "planner_model",
+        "synthesis_model",
+        "verification_model",
+        "embedding_model",
+        "embedding_api_key",
+        "embedding_base_url",
+        "reranker_model",
+        "web_search_provider",
+        "web_search_api_key",
+        "semantic_scholar_api_key",
+        mode="before",
     )
     @classmethod
     def _empty_is_unset(cls, value: Any) -> Any:
@@ -150,12 +224,37 @@ def ensure_safe_configuration(settings: Settings) -> None:
         if _contains_placeholder(settings):
             problems.append(f"placeholder value {PLACEHOLDER} found in a secret setting")
 
+    if settings.chunk_overlap_words >= settings.chunk_size_words:
+        problems.append("CHUNK_OVERLAP_WORDS must be smaller than CHUNK_SIZE_WORDS")
+
+    live_llm = settings.llm_provider is not LLMProviderKind.DETERMINISTIC
+    if live_llm and not (settings.llm_model or _all_role_models(settings)):
+        problems.append("LLM_MODEL (or every per-role model) is required for a live LLM provider")
+    if settings.llm_provider is LLMProviderKind.OPENAI_COMPATIBLE and not settings.llm_base_url:
+        problems.append("LLM_BASE_URL is required when LLM_PROVIDER=openai_compatible")
+    if (
+        settings.embedding_provider is EmbeddingProviderKind.OPENAI_COMPATIBLE
+        and not settings.embedding_base_url
+    ):
+        problems.append("EMBEDDING_BASE_URL is required when EMBEDDING_PROVIDER=openai_compatible")
+
     if problems:
         raise ConfigurationError("Unsafe configuration: " + "; ".join(problems))
 
 
+def _all_role_models(settings: Settings) -> bool:
+    return bool(settings.planner_model and settings.synthesis_model and settings.verification_model)
+
+
 def _contains_placeholder(settings: Settings) -> bool:
-    secrets = [settings.postgres_password, settings.database_url, settings.clerk_secret_key]
+    secrets = [
+        settings.postgres_password,
+        settings.database_url,
+        settings.clerk_secret_key,
+        settings.llm_api_key,
+        settings.embedding_api_key,
+        settings.web_search_api_key,
+    ]
     return any(s is not None and PLACEHOLDER in s.get_secret_value() for s in secrets)
 
 

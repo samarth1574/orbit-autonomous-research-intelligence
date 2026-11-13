@@ -6,10 +6,18 @@ _Last updated: 2026-11-13_
 
 | Phase | Status |
 |---|---|
-| 0 — GitHub and local foundation | Done (verified 2026-11-13) |
-| 1 — Architecture and contracts | Done (2026-11-13) |
-| 2 — Backend foundation | Done (CI green, 2026-11-13) |
-| 3 onward | Not started; Phase 3 is blocked on Docker (see Blockers) |
+| 0 — GitHub and local foundation | Done |
+| 1 — Architecture and contracts | Done |
+| 2 — Backend foundation | Done (CI green) |
+| 3 — Database and identity | Done for the backend; Clerk UI ships with Phase 9 |
+| 4 — Document ingestion and RAG | **Next** |
+| 5 — Model provider layer | In progress, in parallel (independent of 3–4) |
+| 6–8 — Research graph, intelligence, streaming | Not started |
+| 9–10 — Frontend | In progress, in parallel (built against `docs/api-design.md`) |
+
+Phases 5 and 9–10 run in parallel with 3–4 because they touch separate
+directories and depend only on the Phase 1 contracts. Each phase is still
+committed on its own once its acceptance criteria pass.
 
 ## Repository
 
@@ -18,106 +26,81 @@ _Last updated: 2026-11-13_
 | Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private) |
 | Local path | `~/Orbit` |
 | Branch | `main` |
-| Initial commit | `2d02cdc` — `chore: initialize ORBIT repository` |
-| Backed up on GitHub | Verified on `origin/main` with `scripts/repo-health-check.sh` after every push |
+| Backed up on GitHub | Verified with `scripts/repo-health-check.sh` after every push |
 | Commit identity | `samarth1574` only; no co-author or tool attribution lines |
 
 ## Completed
 
-**Phase 0**
-
-- Remote repository confirmed and switched to private; description set.
-- Local clone at `~/Orbit`; foundation files; secrets scan
-  (`scripts/scan-secrets.sh`) and health check (`scripts/repo-health-check.sh`),
-  both tested.
-- Pushes from the agent are allowed only as exactly `git push origin main` /
-  `git push -u origin main` (git-ignored `.claude/settings.local.json`).
-- **History rewrite (2026-11-13, owner's request):** co-author trailers were
-  removed from the Phase 0 commit messages. Only the messages changed; trees,
-  dates, author and committer are identical. Hashes changed
-  `25444b8 → 2d02cdc`, `b4993f0 → 5dc8df6`, `4297e68 → 2c75484`. A clone
-  made before the rewrite must be re-cloned or reset to `origin/main`.
-
-**Phase 1**
-
-- `docs/architecture.md`: context, components, module layout, key flows,
-  isolation model, conventions, decision index.
-- `docs/database-design.md`, `docs/api-design.md`, `docs/research-engine.md`,
-  `docs/security-model.md`, `docs/known-limitations.md`,
-  `docs/dependency-baseline.md`.
-- `docs/decisions/` README plus ADRs 0001–0008.
-- Cross-document consistency pass on shared identifiers: `stop_reason`,
-  per-task SSE sequence IDs, task statuses (including transient
-  `cancelling`), plan-revision storage, `X-Dev-User` dev identity header,
-  production startup refusals, and rate-limit values (API design is
-  authoritative). All relative links resolve. The pass covered these shared
-  names and numbers, not a line-by-line review of every document.
-- Dependency baseline checked against PyPI, npm, GitHub and nodejs.org.
-
-**Phase 2**
-
-- `backend/`: uv project with `uv.lock` (46 packages, 7-day supply-chain
-  cooldown), FastAPI app factory, typed settings with production refusals,
-  JSON logging with redaction, consistent error envelope, request IDs,
-  `/api/health`, `/api/ready`, async SQLAlchemy engine/session lifecycle,
-  Alembic (async env, offline mode), backend README.
-- `.github/workflows/ci.yml`: secrets scan + backend lint, format, mypy strict
-  and tests.
-- Fixed while testing: the secrets scan and the log redactor both missed
-  credentials in URLs with an empty user (e.g. `redis://:<password>@host`); both
-  now catch it, with tests. Documented placeholders (`[REDACTED]`,
-  `{REDACTED}`) are allowlisted narrowly.
+- **Phase 0:** repository, private visibility, foundation files, secrets
+  scan, health check. History rewrite on 2026-11-13 removed co-author
+  trailers (hashes `25444b8 → 2d02cdc`, `b4993f0 → 5dc8df6`,
+  `4297e68 → 2c75484`).
+- **Phase 1:** architecture, database/API/research-engine/security design,
+  ADRs 0001–0008, known limitations, dependency baseline.
+- **Phase 2:** FastAPI backend (uv, settings with production refusals, JSON
+  logging with redaction, error envelope, request IDs, health/readiness,
+  async DB lifecycle, Alembic), CI.
+- **Phase 3:**
+  - Models and migration `0001_identity`: users, workspaces (one personal
+    workspace per user, partial unique index), memberships; enables pgvector.
+  - Clerk JWT verification (`app/auth/clerk.py`): RS256 only, JWKS cache with
+    rate-limited refetch on unknown `kid`, `exp`/`nbf`/`iat`/`iss`/`sub`,
+    `azp` against `CLERK_AUTHORIZED_PARTIES`.
+  - Gated dev identity (`X-Dev-User`), bearer precedence, identical `401`s.
+  - Idempotent, concurrency-safe provisioning (`ON CONFLICT`), `GET /api/auth/me`.
+  - Per-user in-process request rate limit (300/min).
+  - Database integration tests (`tests/db/`, marker `db`); CI runs them on a
+    `pgvector/pgvector:pg17` service and fails if they are skipped.
+  - `docker-compose.yml` (db service) and `scripts/dev-postgres.sh` (no Docker).
 
 ## In progress
 
-- Nothing. Phase 3 is blocked on Docker and Clerk keys.
+- Phase 4 — document ingestion and hybrid RAG (next, main thread).
+- Phase 5 — provider layer (parallel agent; `backend/app/providers/`).
+- Phases 9–10 — frontend (parallel agent; `frontend/`).
 
 ## Last successful test run
 
-- 2026-11-13 — `scripts/repo-health-check.sh`: OK.
-- 2026-11-13 — `scripts/scan-secrets.sh`: clean; re-tested against planted
-  credentials (both caught) and placeholders (allowed).
-- 2026-11-13 — backend: 51 tests pass; ruff, ruff format and mypy (strict)
-  clean. Not yet run against a live PostgreSQL (needs Docker).
-- 2026-11-13 — GitHub Actions CI on `6226793`: success (repository checks
-  and backend lint, format, mypy strict, tests).
+- 2026-11-13 — backend: 87 tests pass including 8 PostgreSQL integration
+  tests (local PostgreSQL 16.2 + pgvector 0.6.2); ruff and mypy strict clean
+  on Phase 3 code.
 
-## Environment (inspected 2026-11-13)
+## Environment
 
 | Tool | Status |
 |---|---|
-| OS | macOS 14.5, Apple silicon (arm64) |
-| git / GitHub CLI | 2.39.3 / 2.92.0, authenticated as `samarth1574` |
-| Python | 3.13.1 (Homebrew) |
-| uv | 0.13.8. A Homebrew install was started; this session used a copy in its own scratch environment |
-| Node.js | 25.3.0 with npm and pnpm (not LTS; LTS is 26.13.1) |
-| Docker | **Not installed** |
-| gitleaks | Not installed |
-| Free disk space | **About 6.7 GB (97% used)**; the backend virtualenv uses about 150 MB |
+| OS | macOS 14.5, Apple silicon |
+| Python / uv | 3.13.1 / 0.13.8 |
+| PostgreSQL | Local 16.2 + pgvector 0.6.2 from the `pgserver` wheel's binaries (see below); CI uses PostgreSQL 17 + pgvector latest |
+| Homebrew postgresql@17 + pgvector | Installing; building from source because no macOS 14 bottle exists |
+| Docker | Not installed (no longer blocking) |
+| Node.js | 25.3.0 (not LTS; LTS 26.13.1) |
+| Free disk space | ~14 GB |
 
 ## Deviations from the brief
 
-1. **Remote repository pre-existed**; it was not re-created.
-2. **Local path is `~/Orbit`** rather than `~/Projects/orbit`.
-3. **Visibility** was switched from public to private before the first push.
-4. **Module layout** adds `app/auth/`, `app/providers/` and `app/tools/` to
-   the suggested structure (reasons in `docs/architecture.md` §4).
-5. **Durable execution uses a PostgreSQL job queue, not Redis** (ADR 0002).
+1. Remote repository pre-existed; local path is `~/Orbit`; visibility private.
+2. Module layout adds `app/auth/`, `app/providers/`, `app/tools/`.
+3. Durable execution uses a PostgreSQL job queue, not Redis (ADR 0002).
+4. **No Docker locally:** PostgreSQL + pgvector runs from local binaries via
+   `scripts/dev-postgres.sh`; Docker Compose is provided and validated in CI.
+5. **Embeddings default to a local model** (`BAAI/bge-small-en-v1.5`, 384
+   dimensions, via fastembed) so semantic retrieval and its evaluation are
+   real without API keys; the deterministic hash embedder is for tests/CI.
+6. **Phases 5 and 9–10 run in parallel** with 3–4 (separate directories).
 
 ## Blockers and risks
 
-1. **Docker is not installed.** Required from Phase 3 (PostgreSQL + pgvector).
-   Phases 1, 2 and 5 can proceed without it. Options: Docker Desktop,
-   OrbStack or Colima.
-2. **Low disk space** (about 6.7 GB free). Free space before Phase 3.
-3. **Credentials needed later:** a Clerk development instance (Phase 3);
-   optional LLM/embedding/search keys (Phase 5+). The owner adds them to the
-   local `.env`; they are never shared in chat or committed.
-4. **Node.js 25 is not LTS.** Pin the LTS in Phase 9.
+1. Clerk development keys are needed to exercise real sign-in end to end
+   (verification itself is tested with locally generated keys).
+2. Live LLM keys are optional; without them research runs in clearly
+   labelled deterministic mode.
+3. Local pgvector is 0.6.2 (no iterative HNSW scans); code must not require
+   pgvector 0.8 features.
 
 ## Next exact action
 
-1. Phase 3 needs Docker (PostgreSQL + pgvector) and a Clerk development
-   instance. Without them, the next phase that can proceed is Phase 5 (the
-   model provider layer, using the deterministic provider and mocked HTTP),
-   run ahead of order only with the owner's agreement.
+Phase 4: documents/chunks/sources/jobs models and migration, upload with
+content sniffing, parsing (PDF/DOCX/MD/TXT), chunking, embeddings, pgvector +
+full-text hybrid retrieval with RRF and reranking, IDOR tests, retrieval
+evaluation.

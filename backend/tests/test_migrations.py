@@ -19,8 +19,8 @@ def _config() -> Config:
     return Config(str(BACKEND / "alembic.ini"))
 
 
-def test_script_directory_loads_with_no_revisions_yet() -> None:
-    assert ScriptDirectory.from_config(_config()).get_heads() == []
+def test_migration_history_is_linear() -> None:
+    assert len(ScriptDirectory.from_config(_config()).get_heads()) == 1
 
 
 def test_offline_sql_generation_runs_without_a_database() -> None:

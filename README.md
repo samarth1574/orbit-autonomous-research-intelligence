@@ -4,8 +4,8 @@ An autonomous deep-research intelligence platform that performs adaptive
 multi-source research, verifies claims, tracks evidence provenance, detects
 conflicting sources and generates citation-backed research reports.
 
-> **Status: Phases 0–2 complete (foundation, architecture, backend foundation). Phase 3 needs Docker.**
-> Only the backend foundation (health, readiness, configuration, logging, errors) runs today.
+> **Status: Phases 0–3 complete (foundation, architecture, backend foundation, database and identity). Phases 4–10 in progress.**
+> Running today: the backend foundation, PostgreSQL + pgvector schema, Clerk JWT verification and workspace provisioning.
 > Everything under "Planned" describes the target system, not working features. The [project status](#project-status)
 > table is the source of truth for what is implemented and verified.
 
@@ -123,14 +123,14 @@ Configuration is documented in [`.env.example`](.env.example). Copy it to
 | 0 | GitHub and local foundation | Done |
 | 1 | Architecture and contracts | Done |
 | 2 | Backend foundation | Done |
-| 3 | Database and identity | Not started |
+| 3 | Database and identity | Done (backend) |
 | 4 | Document ingestion and RAG | Not started |
-| 5 | AI model/provider layer | Not started |
+| 5 | AI model/provider layer | In progress |
 | 6 | Autonomous research graph | Not started |
 | 7 | Intelligence and provenance | Not started |
 | 8 | Persistence and streaming | Not started |
-| 9 | Frontend foundation | Not started |
-| 10 | Intelligence frontend | Not started |
+| 9 | Frontend foundation | In progress |
+| 10 | Intelligence frontend | In progress |
 | 11 | Guardrails and evaluation | Not started |
 | 12 | Production and release | Not started |
 | 13 | Independent final audit | Not started |

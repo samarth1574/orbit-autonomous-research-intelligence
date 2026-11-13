@@ -33,12 +33,30 @@ uv run mypy
 uv run pytest
 ```
 
-Tests need no Docker, database or network access.
+Unit tests need no Docker, database or network access. Database integration
+tests (`tests/db/`, marker `db`) run when `ORBIT_TEST_DATABASE_URL` points at a
+disposable PostgreSQL + pgvector database, and report **SKIPPED** otherwise.
+CI always runs them against a `pgvector/pgvector:pg17` service container and
+fails if they are skipped.
+
+## Database
+
+PostgreSQL 16+ with pgvector. Either:
+
+```bash
+docker compose up -d db                    # with Docker
+scripts/dev-postgres.sh init               # without Docker (Homebrew postgresql@17 + pgvector)
+eval "$(scripts/dev-postgres.sh env)"      # exports POSTGRES_* and ORBIT_TEST_DATABASE_URL
+```
+
+`dev-postgres.sh` keeps data in `var/pgdata` (git-ignored), listens on
+localhost only and generates its password into a mode-600 file. `PG_BIN` can
+point at any PostgreSQL install that has pgvector.
 
 ## Migrations
 
 ```bash
-uv run alembic upgrade head          # needs PostgreSQL (Phase 3)
+uv run alembic upgrade head          # apply
 uv run alembic upgrade head --sql    # offline SQL, no database needed
 ```
 

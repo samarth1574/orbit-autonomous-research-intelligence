@@ -38,7 +38,9 @@ def _run_with_connection(connection: Connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    engine = create_async_engine(get_settings().sqlalchemy_url(), poolclass=NullPool)
+    # Tests pass an explicit URL via `Config.attributes`; otherwise use settings.
+    url = context.config.attributes.get("database_url") or get_settings().sqlalchemy_url()
+    engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with engine.connect() as connection:
             await connection.run_sync(_run_with_connection)

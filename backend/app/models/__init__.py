@@ -1,4 +1,22 @@
-"""SQLAlchemy ORM models. Tables are added from Phase 3 (see docs/database-design.md).
+"""SQLAlchemy ORM models (docs/database-design.md).
 
-Import model modules here so Alembic autogenerate sees them via `Base.metadata`.
+Every model module is imported here so Alembic sees it via `Base.metadata`.
 """
+
+from app.models.identity import (
+    AuthProvider,
+    User,
+    Workspace,
+    WorkspaceKind,
+    WorkspaceMembership,
+    WorkspaceRole,
+)
+
+__all__ = [
+    "AuthProvider",
+    "User",
+    "Workspace",
+    "WorkspaceKind",
+    "WorkspaceMembership",
+    "WorkspaceRole",
+]

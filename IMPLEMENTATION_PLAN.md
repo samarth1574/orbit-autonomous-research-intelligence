@@ -18,14 +18,14 @@ running something, not by the existence of files.
 | 0 | GitHub and local foundation | Done | — |
 | 1 | Architecture and contracts | Done | 0 |
 | 2 | Backend foundation | Done | 1 |
-| 3 | Database and identity | Not started | 2 · Docker · Clerk dev keys |
+| 3 | Database and identity | Done (backend) | 2 |
 | 4 | Document ingestion and RAG | Not started | 3 |
-| 5 | AI model/provider layer | Not started | 2 (embedding interface shared with 4) |
+| 5 | AI model/provider layer | In progress (parallel) | 2 (embedding interface shared with 4) |
 | 6 | Autonomous research graph | Not started | 4, 5 |
 | 7 | Intelligence and provenance | Not started | 6 |
 | 8 | Persistence and streaming | Not started | 6 |
-| 9 | Frontend foundation and SaaS experience | Not started | 3 (auth), 1 (API contracts) |
-| 10 | Intelligence frontend | Not started | 7, 8, 9 |
+| 9 | Frontend foundation and SaaS experience | In progress (parallel) | 3 (auth), 1 (API contracts) |
+| 10 | Intelligence frontend | In progress (parallel) | 7, 8, 9 |
 | 11 | Guardrails and evaluation | Not started | 6–10 |
 | 12 | Production and release | Not started | 11 |
 | 13 | Independent final audit | Not started | 12 |
@@ -123,7 +123,7 @@ Acceptance criteria:
 
 ## Phase 3 — Database and identity
 
-**Status:** Not started · **Depends on:** Phase 2, Docker, Clerk development keys
+**Status:** Done for the backend (2026-11-13); the Clerk frontend integration ships with Phase 9 · **Depends on:** Phase 2
 
 Deliverables: Docker Compose PostgreSQL + pgvector with health check and
 volume, initial migrations (users, workspaces, memberships), Clerk JWT
@@ -135,12 +135,12 @@ route to prove the end-to-end flow.
 
 Acceptance criteria:
 
-- [ ] Migrations upgrade and downgrade cleanly on an empty database (tested)
-- [ ] Concurrent first logins create exactly one user and one personal workspace
-- [ ] Invalid, expired, wrong-issuer and wrong-party tokens are rejected (tested)
-- [ ] IDOR tests: foreign and unknown resources return the same response
-- [ ] Browser-supplied `user_id`/`workspace_id` are never used for authorization
-- [ ] Dev identity cannot be enabled in production (tested)
+- [x] Migrations upgrade and downgrade cleanly on an empty database (tested; plus a model/migration drift test)
+- [x] Concurrent first logins create exactly one user and one personal workspace (5 parallel sessions)
+- [x] Invalid, expired, wrong-issuer and wrong-party tokens are rejected (tested, plus HS256/none, tampering, unknown kid, rotation, JWKS outage)
+- [ ] IDOR tests: foreign and unknown resources return the same response — moves to Phase 4, the first phase with private resources
+- [x] Browser-supplied `user_id`/`workspace_id` are never used for authorization (principal derived from the verified identity only)
+- [x] Dev identity cannot be enabled in production (tested)
 
 ## Phase 4 — Document ingestion and RAG
 
