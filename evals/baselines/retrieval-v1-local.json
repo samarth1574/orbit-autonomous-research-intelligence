@@ -1,114 +1,253 @@
 {
-  "suite": "retrieval",
+  "suite": "retrieval-v1",
+  "category": "retrieval",
   "dataset_version": "retrieval-v1",
-  "queries": 24,
-  "k": 5,
-  "embedding": "local:BAAI/bge-small-en-v1.5",
-  "reranker": "local",
-  "status": "skipped",
-  "threshold_failures": [
-    "no thresholds for embedding provider 'local'"
-  ],
-  "results": {
-    "semantic": {
-      "overall": {
-        "hit@5": 1.0,
-        "recall@5": 1.0,
-        "precision@5": 0.2,
-        "mrr": 0.9097,
-        "ndcg@5": 0.933
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 0.9167,
-          "ndcg@5": 0.9375
-        },
-        "semantic": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 0.9062,
-          "ndcg@5": 0.9308
-        }
-      }
+  "provider": {
+    "embedding": "local:BAAI/bge-small-en-v1.5",
+    "reranker": "local",
+    "k": 5
+  },
+  "generated_at": "2026-11-13T18:13:07+00:00",
+  "git_sha": "444531e",
+  "status": "PASS",
+  "counts": {
+    "total": 24,
+    "pass": 24,
+    "fail": 0,
+    "skipped": 0,
+    "blocked": 0,
+    "info": 0,
+    "mandatory_fail": 0,
+    "advisory_fail": 0
+  },
+  "metrics": {
+    "semantic/hit@5": {
+      "score": 1.0,
+      "numerator": 24.0,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "keyword": {
-      "overall": {
-        "hit@5": 0.9167,
-        "recall@5": 0.9167,
-        "precision@5": 0.1833,
-        "mrr": 0.7722,
-        "ndcg@5": 0.8088
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.875,
-          "recall@5": 0.875,
-          "precision@5": 0.175,
-          "mrr": 0.6583,
-          "ndcg@5": 0.7132
-        }
-      }
+    "semantic/recall@5": {
+      "score": 1.0,
+      "numerator": 24.0,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "hybrid": {
-      "overall": {
-        "hit@5": 1.0,
-        "recall@5": 1.0,
-        "precision@5": 0.2,
-        "mrr": 0.8819,
-        "ndcg@5": 0.9122
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 0.8229,
-          "ndcg@5": 0.8683
-        }
-      }
+    "semantic/precision@5": {
+      "score": 0.2,
+      "numerator": 4.8,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "reranked": {
-      "overall": {
-        "hit@5": 0.9583,
-        "recall@5": 0.9583,
-        "precision@5": 0.1917,
-        "mrr": 0.9167,
-        "ndcg@5": 0.9276
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.9375,
-          "recall@5": 0.9375,
-          "precision@5": 0.1875,
-          "mrr": 0.875,
-          "ndcg@5": 0.8914
-        }
-      }
+    "semantic/mrr": {
+      "score": 0.9097,
+      "numerator": 21.833333,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "semantic/ndcg@5": {
+      "score": 0.933,
+      "numerator": 22.392789,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/hit@5": {
+      "score": 0.9167,
+      "numerator": 22.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/recall@5": {
+      "score": 0.9167,
+      "numerator": 22.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/precision@5": {
+      "score": 0.1833,
+      "numerator": 4.4,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/mrr": {
+      "score": 0.7778,
+      "numerator": 18.666667,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/ndcg@5": {
+      "score": 0.8135,
+      "numerator": 19.523719,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/hit@5": {
+      "score": 1.0,
+      "numerator": 24.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/recall@5": {
+      "score": 1.0,
+      "numerator": 24.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/precision@5": {
+      "score": 0.2,
+      "numerator": 4.8,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/mrr": {
+      "score": 0.9028,
+      "numerator": 21.666667,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/ndcg@5": {
+      "score": 0.9276,
+      "numerator": 22.26186,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/hit@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/recall@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/precision@5": {
+      "score": 0.1917,
+      "numerator": 4.6,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/mrr": {
+      "score": 0.9167,
+      "numerator": 22.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/ndcg@5": {
+      "score": 0.9276,
+      "numerator": 22.26186,
+      "denominator": 24,
+      "direction": "higher"
     }
+  },
+  "configs": [
+    {
+      "config": "semantic",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "local:BAAI/bge-small-en-v1.5",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": null,
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 162.5,
+      "mean_query_ms": 6.77
+    },
+    {
+      "config": "keyword",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "local:BAAI/bge-small-en-v1.5",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": null,
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 38.6,
+      "mean_query_ms": 1.61
+    },
+    {
+      "config": "hybrid",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "local:BAAI/bge-small-en-v1.5",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": "RRF k=60",
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 160.2,
+      "mean_query_ms": 6.67
+    },
+    {
+      "config": "reranked",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "local:BAAI/bge-small-en-v1.5",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": "RRF k=60",
+      "reranker": "local:Xenova/ms-marco-MiniLM-L-6-v2",
+      "rerank_candidates": 30,
+      "queries": 24,
+      "execution_ms": 3646.9,
+      "mean_query_ms": 151.95
+    }
+  ],
+  "cases": {
+    "q01": "PASS",
+    "q02": "PASS",
+    "q03": "PASS",
+    "q04": "PASS",
+    "q05": "PASS",
+    "q06": "PASS",
+    "q07": "PASS",
+    "q08": "PASS",
+    "q09": "PASS",
+    "q10": "PASS",
+    "q11": "PASS",
+    "q12": "PASS",
+    "q13": "PASS",
+    "q14": "PASS",
+    "q15": "PASS",
+    "q16": "PASS",
+    "q17": "PASS",
+    "q18": "PASS",
+    "q19": "PASS",
+    "q20": "PASS",
+    "q21": "PASS",
+    "q22": "PASS",
+    "q23": "PASS",
+    "q24": "PASS"
   }
 }

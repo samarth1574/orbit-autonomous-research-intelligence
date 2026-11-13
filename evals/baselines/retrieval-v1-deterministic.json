@@ -1,114 +1,253 @@
 {
-  "suite": "retrieval",
+  "suite": "retrieval-v1",
+  "category": "retrieval",
   "dataset_version": "retrieval-v1",
-  "queries": 24,
-  "k": 5,
-  "embedding": "deterministic:orbit-feature-hash-v1",
-  "reranker": "lexical",
-  "status": "skipped",
-  "threshold_failures": [
-    "no thresholds for embedding provider 'deterministic'"
-  ],
-  "results": {
-    "semantic": {
-      "overall": {
-        "hit@5": 0.7917,
-        "recall@5": 0.7917,
-        "precision@5": 0.1583,
-        "mrr": 0.6667,
-        "ndcg@5": 0.6981
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.6875,
-          "recall@5": 0.6875,
-          "precision@5": 0.1375,
-          "mrr": 0.5,
-          "ndcg@5": 0.5471
-        }
-      }
+  "provider": {
+    "embedding": "deterministic:orbit-feature-hash-v1",
+    "reranker": "lexical",
+    "k": 5
+  },
+  "generated_at": "2026-11-13T18:11:47+00:00",
+  "git_sha": "444531e",
+  "status": "PASS",
+  "counts": {
+    "total": 24,
+    "pass": 23,
+    "fail": 1,
+    "skipped": 0,
+    "blocked": 0,
+    "info": 0,
+    "mandatory_fail": 0,
+    "advisory_fail": 1
+  },
+  "metrics": {
+    "semantic/hit@5": {
+      "score": 0.7917,
+      "numerator": 19.0,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "keyword": {
-      "overall": {
-        "hit@5": 0.9167,
-        "recall@5": 0.9167,
-        "precision@5": 0.1833,
-        "mrr": 0.8104,
-        "ndcg@5": 0.8366
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.875,
-          "recall@5": 0.875,
-          "precision@5": 0.175,
-          "mrr": 0.7156,
-          "ndcg@5": 0.755
-        }
-      }
+    "semantic/recall@5": {
+      "score": 0.7917,
+      "numerator": 19.0,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "hybrid": {
-      "overall": {
-        "hit@5": 0.9583,
-        "recall@5": 0.9583,
-        "precision@5": 0.1917,
-        "mrr": 0.7958,
-        "ndcg@5": 0.8356
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.9375,
-          "recall@5": 0.9375,
-          "precision@5": 0.1875,
-          "mrr": 0.6937,
-          "ndcg@5": 0.7533
-        }
-      }
+    "semantic/precision@5": {
+      "score": 0.1583,
+      "numerator": 3.8,
+      "denominator": 24,
+      "direction": "higher"
     },
-    "reranked": {
-      "overall": {
-        "hit@5": 0.9583,
-        "recall@5": 0.9583,
-        "precision@5": 0.1917,
-        "mrr": 0.8222,
-        "ndcg@5": 0.8556
-      },
-      "by_kind": {
-        "keyword": {
-          "hit@5": 1.0,
-          "recall@5": 1.0,
-          "precision@5": 0.2,
-          "mrr": 1.0,
-          "ndcg@5": 1.0
-        },
-        "semantic": {
-          "hit@5": 0.9375,
-          "recall@5": 0.9375,
-          "precision@5": 0.1875,
-          "mrr": 0.7333,
-          "ndcg@5": 0.7835
-        }
-      }
+    "semantic/mrr": {
+      "score": 0.6667,
+      "numerator": 16.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "semantic/ndcg@5": {
+      "score": 0.6981,
+      "numerator": 16.754142,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/hit@5": {
+      "score": 0.9167,
+      "numerator": 22.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/recall@5": {
+      "score": 0.9167,
+      "numerator": 22.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/precision@5": {
+      "score": 0.1833,
+      "numerator": 4.4,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/mrr": {
+      "score": 0.7778,
+      "numerator": 18.666667,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "keyword/ndcg@5": {
+      "score": 0.8135,
+      "numerator": 19.523719,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/hit@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/recall@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/precision@5": {
+      "score": 0.1917,
+      "numerator": 4.6,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/mrr": {
+      "score": 0.7979,
+      "numerator": 19.15,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "hybrid/ndcg@5": {
+      "score": 0.8374,
+      "numerator": 20.097171,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/hit@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/recall@5": {
+      "score": 0.9583,
+      "numerator": 23.0,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/precision@5": {
+      "score": 0.1917,
+      "numerator": 4.6,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/mrr": {
+      "score": 0.8222,
+      "numerator": 19.733333,
+      "denominator": 24,
+      "direction": "higher"
+    },
+    "reranked/ndcg@5": {
+      "score": 0.8556,
+      "numerator": 20.535565,
+      "denominator": 24,
+      "direction": "higher"
     }
+  },
+  "configs": [
+    {
+      "config": "semantic",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "deterministic:orbit-feature-hash-v1",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": null,
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 48.5,
+      "mean_query_ms": 2.02
+    },
+    {
+      "config": "keyword",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "deterministic:orbit-feature-hash-v1",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": null,
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 32.3,
+      "mean_query_ms": 1.35
+    },
+    {
+      "config": "hybrid",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "deterministic:orbit-feature-hash-v1",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": "RRF k=60",
+      "reranker": null,
+      "rerank_candidates": null,
+      "queries": 24,
+      "execution_ms": 48.0,
+      "mean_query_ms": 2.0
+    },
+    {
+      "config": "reranked",
+      "dataset_version": "retrieval-v1",
+      "embedding_model": "deterministic:orbit-feature-hash-v1",
+      "embedding_dimensions": 384,
+      "chunking": {
+        "size_words": 220,
+        "overlap_words": 40,
+        "boundaries": "never crosses a section; prefers sentence ends; may cross PDF pages",
+        "embedding_input": "document title \u2014 section path, blank line, chunk text"
+      },
+      "top_k": 5,
+      "candidate_pool_per_list": 40,
+      "fusion": "RRF k=60",
+      "reranker": "lexical:bm25-over-candidates",
+      "rerank_candidates": 30,
+      "queries": 24,
+      "execution_ms": 79.4,
+      "mean_query_ms": 3.31
+    }
+  ],
+  "cases": {
+    "q01": "PASS",
+    "q02": "PASS",
+    "q03": "FAIL",
+    "q04": "PASS",
+    "q05": "PASS",
+    "q06": "PASS",
+    "q07": "PASS",
+    "q08": "PASS",
+    "q09": "PASS",
+    "q10": "PASS",
+    "q11": "PASS",
+    "q12": "PASS",
+    "q13": "PASS",
+    "q14": "PASS",
+    "q15": "PASS",
+    "q16": "PASS",
+    "q17": "PASS",
+    "q18": "PASS",
+    "q19": "PASS",
+    "q20": "PASS",
+    "q21": "PASS",
+    "q22": "PASS",
+    "q23": "PASS",
+    "q24": "PASS"
   }
 }

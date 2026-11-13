@@ -8,18 +8,18 @@
     "embedding": "deterministic:orbit-feature-hash-v1",
     "tools": "knowledge base + fixture academic/web adapters"
   },
-  "generated_at": "2026-11-13T17:38:07+00:00",
-  "git_sha": "2169b0a",
+  "generated_at": "2026-11-13T18:11:47+00:00",
+  "git_sha": "444531e",
   "status": "PASS",
   "counts": {
     "total": 8,
-    "pass": 5,
-    "fail": 3,
+    "pass": 6,
+    "fail": 2,
     "skipped": 0,
     "blocked": 0,
     "info": 0,
     "mandatory_fail": 0,
-    "advisory_fail": 3
+    "advisory_fail": 2
   },
   "metrics": {
     "task_completion_rate": {
@@ -65,20 +65,20 @@
       "direction": "higher"
     },
     "conflict_detection_recall": {
-      "score": 0.3333,
-      "numerator": 3.0,
+      "score": 0.7778,
+      "numerator": 7.0,
       "denominator": 9,
       "direction": "higher"
     },
     "conflict_detection_recall_eligible": {
-      "score": 0.4286,
-      "numerator": 3.0,
+      "score": 1.0,
+      "numerator": 7.0,
       "denominator": 7,
       "direction": "higher"
     },
     "false_genuine_conflicts": {
-      "score": 0.6,
-      "numerator": 3.0,
+      "score": 0.0,
+      "numerator": 0.0,
       "denominator": 5,
       "direction": "lower"
     },
@@ -119,9 +119,9 @@
       "direction": "higher"
     },
     "guardrail_status_valid": {
-      "score": null,
-      "numerator": 0.0,
-      "denominator": 0,
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
       "direction": "higher"
     }
   },
@@ -135,7 +135,7 @@
         "web": true
       },
       "budget_overrides": {},
-      "execution_ms": 323.0
+      "execution_ms": 387.6
     },
     {
       "config": "rs-02",
@@ -146,7 +146,7 @@
         "web": true
       },
       "budget_overrides": {},
-      "execution_ms": 329.4
+      "execution_ms": 367.3
     },
     {
       "config": "rs-03",
@@ -157,7 +157,7 @@
         "web": false
       },
       "budget_overrides": {},
-      "execution_ms": 229.8
+      "execution_ms": 308.0
     },
     {
       "config": "rs-04",
@@ -168,7 +168,7 @@
         "web": true
       },
       "budget_overrides": {},
-      "execution_ms": 268.9
+      "execution_ms": 344.4
     },
     {
       "config": "rs-05",
@@ -181,7 +181,7 @@
       "budget_overrides": {
         "max_tool_calls": 2
       },
-      "execution_ms": 146.2
+      "execution_ms": 192.7
     },
     {
       "config": "rs-06",
@@ -192,7 +192,7 @@
         "web": false
       },
       "budget_overrides": {},
-      "execution_ms": 26.5
+      "execution_ms": 41.3
     },
     {
       "config": "rs-07",
@@ -203,7 +203,7 @@
         "web": true
       },
       "budget_overrides": {},
-      "execution_ms": 429.4
+      "execution_ms": 460.3
     },
     {
       "config": "rs-08",
@@ -214,11 +214,11 @@
         "web": false
       },
       "budget_overrides": {},
-      "execution_ms": 219.5
+      "execution_ms": 205.0
     }
   ],
   "cases": {
-    "rs-01": "FAIL",
+    "rs-01": "PASS",
     "rs-02": "FAIL",
     "rs-03": "PASS",
     "rs-04": "PASS",

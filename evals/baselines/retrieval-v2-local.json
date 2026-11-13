@@ -8,8 +8,8 @@
     "reranker": "local:Xenova/ms-marco-MiniLM-L-6-v2",
     "k": 5
   },
-  "generated_at": "2026-11-13T17:39:55+00:00",
-  "git_sha": "2169b0a",
+  "generated_at": "2026-11-13T18:13:07+00:00",
+  "git_sha": "444531e",
   "status": "PASS",
   "counts": {
     "total": 67,
@@ -365,44 +365,44 @@
       "direction": "lower"
     },
     "keyword/hit_rate@5": {
-      "score": 0.7833,
-      "numerator": 47.0,
+      "score": 0.7667,
+      "numerator": 46.0,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/recall@5": {
-      "score": 0.7694,
-      "numerator": 46.166667,
+      "score": 0.7556,
+      "numerator": 45.333333,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/precision@5": {
-      "score": 0.21,
-      "numerator": 12.6,
+      "score": 0.2067,
+      "numerator": 12.4,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/mrr": {
-      "score": 0.6111,
-      "numerator": 36.666667,
+      "score": 0.5983,
+      "numerator": 35.9,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/ndcg@5": {
-      "score": 0.6386,
-      "numerator": 38.31587,
+      "score": 0.6302,
+      "numerator": 37.814775,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/context_relevance@5": {
-      "score": 0.2153,
-      "numerator": 12.916667,
+      "score": 0.2119,
+      "numerator": 12.716667,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5": {
-      "score": 0.8088,
-      "numerator": 55.0,
+      "score": 0.7794,
+      "numerator": 53.0,
       "denominator": 68,
       "direction": "higher"
     },
@@ -413,8 +413,8 @@
       "direction": "higher"
     },
     "keyword/mrr[academic]": {
-      "score": 0.5833,
-      "numerator": 1.75,
+      "score": 0.6111,
+      "numerator": 1.833333,
       "denominator": 3,
       "direction": "higher"
     },
@@ -467,8 +467,8 @@
       "direction": "higher"
     },
     "keyword/mrr[factual]": {
-      "score": 0.7083,
-      "numerator": 4.25,
+      "score": 0.6167,
+      "numerator": 3.7,
       "denominator": 6,
       "direction": "higher"
     },
@@ -557,14 +557,14 @@
       "direction": "higher"
     },
     "keyword/mrr[multi_document]": {
-      "score": 0.7083,
-      "numerator": 2.833333,
+      "score": 0.5417,
+      "numerator": 2.166667,
       "denominator": 4,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[multi_document]": {
-      "score": 1.0,
-      "numerator": 4.0,
+      "score": 0.875,
+      "numerator": 3.5,
       "denominator": 4,
       "direction": "higher"
     },
@@ -593,8 +593,8 @@
       "direction": "higher"
     },
     "keyword/mrr[numeric]": {
-      "score": 0.2667,
-      "numerator": 1.333333,
+      "score": 0.3,
+      "numerator": 1.5,
       "denominator": 5,
       "direction": "higher"
     },
@@ -623,20 +623,20 @@
       "direction": "higher"
     },
     "keyword/hit_rate@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
     "keyword/mrr[paraphrase]": {
-      "score": 0.25,
-      "numerator": 1.5,
+      "score": 0.2,
+      "numerator": 1.2,
       "denominator": 6,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
@@ -665,8 +665,8 @@
       "direction": "higher"
     },
     "keyword/mrr[temporal]": {
-      "score": 0.8333,
-      "numerator": 2.5,
+      "score": 1.0,
+      "numerator": 3.0,
       "denominator": 3,
       "direction": "higher"
     },
@@ -725,14 +725,14 @@
       "direction": "higher"
     },
     "hybrid/mrr": {
-      "score": 0.7972,
-      "numerator": 47.833333,
+      "score": 0.8069,
+      "numerator": 48.416667,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/ndcg@5": {
-      "score": 0.8087,
-      "numerator": 48.519533,
+      "score": 0.8106,
+      "numerator": 48.636361,
       "denominator": 60,
       "direction": "higher"
     },
@@ -791,8 +791,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[distractor]": {
-      "score": 0.625,
-      "numerator": 2.5,
+      "score": 0.5833,
+      "numerator": 2.333333,
       "denominator": 4,
       "direction": "higher"
     },
@@ -845,8 +845,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[keyword]": {
-      "score": 0.8214,
-      "numerator": 5.75,
+      "score": 0.8929,
+      "numerator": 6.25,
       "denominator": 7,
       "direction": "higher"
     },
@@ -863,8 +863,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[long_document]": {
-      "score": 0.8333,
-      "numerator": 2.5,
+      "score": 1.0,
+      "numerator": 3.0,
       "denominator": 3,
       "direction": "higher"
     },
@@ -899,8 +899,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[multi_document]": {
-      "score": 0.875,
-      "numerator": 3.5,
+      "score": 0.75,
+      "numerator": 3.0,
       "denominator": 4,
       "direction": "higher"
     },
@@ -935,8 +935,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[numeric]": {
-      "score": 0.7,
-      "numerator": 3.5,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
@@ -971,8 +971,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[paraphrase]": {
-      "score": 0.4583,
-      "numerator": 2.75,
+      "score": 0.4167,
+      "numerator": 2.5,
       "denominator": 6,
       "direction": "higher"
     },
@@ -1439,8 +1439,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 1396.1,
-      "mean_query_ms": 20.84
+      "execution_ms": 946.9,
+      "mean_query_ms": 14.13
     },
     {
       "config": "keyword",
@@ -1459,8 +1459,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 237.1,
-      "mean_query_ms": 3.54
+      "execution_ms": 181.3,
+      "mean_query_ms": 2.71
     },
     {
       "config": "hybrid",
@@ -1479,8 +1479,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 764.8,
-      "mean_query_ms": 11.41
+      "execution_ms": 578.5,
+      "mean_query_ms": 8.63
     },
     {
       "config": "reranked",
@@ -1499,8 +1499,8 @@
       "reranker": "local:Xenova/ms-marco-MiniLM-L-6-v2",
       "rerank_candidates": 30,
       "queries": 67,
-      "execution_ms": 72728.1,
-      "mean_query_ms": 1085.49
+      "execution_ms": 65957.1,
+      "mean_query_ms": 984.43
     }
   ],
   "cases": {

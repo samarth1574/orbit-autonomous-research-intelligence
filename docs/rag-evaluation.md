@@ -105,53 +105,62 @@ further local runs of `uv run python -m evals run --category retrieval
 
 ### 4.1 retrieval-v1 (unchanged dataset) — reproduced
 
-Every previously reported value reproduces exactly — semantic 1.000 / 0.910,
-hybrid Recall@5 1.000, reranked 0.958 / 0.917 with local models; hybrid
-Recall@5 0.958 and reranked MRR 0.822 deterministically — **except keyword
-(and through RRF, hybrid) MRR**, which varies run to run: local keyword MRR
-0.786–0.840 (reported 0.772), local hybrid MRR 0.882–0.931 (reported 0.882),
-deterministic keyword 0.776–0.835 (reported 0.810). Cause: keyword ties are
-ordered by `DocumentChunk.id`, a random UUIDv4 (`app/rag/retrieval.py`,
-`app/db/base.py`), so tied chunks reorder on every fresh ingest. The
-retrieval-v1 thresholds were not changed and pass in every run.
+The Phase 4 numbers reproduce: with local models semantic Recall@5 1.000 /
+MRR 0.910, **hybrid Recall@5 1.000**, reranked Recall@5 0.958 / **MRR 0.917**;
+deterministically hybrid Recall@5 0.958 and reranked MRR 0.822. Keyword (and,
+through RRF, hybrid) MRR used to vary between runs (local keyword MRR
+0.786–0.840, deterministic 0.776–0.835) because tied keyword scores were
+ordered by `DocumentChunk.id`, a random UUIDv4. Ties are now broken by chunk
+content hash (`app/rag/retrieval.py`), so every run gives the same ranking:
+keyword MRR 0.778 in both profiles, local hybrid MRR 0.903. The dataset and its
+thresholds were not changed.
+
+| Strategy | Local Recall@5 | Local MRR | Deterministic Recall@5 | Deterministic MRR |
+|---|---|---|---|---|
+| semantic | 1.000 (24/24) | 0.910 | 0.792 (19/24) | 0.667 |
+| keyword (FTS) | 0.917 (22/24) | 0.778 | 0.917 (22/24) | 0.778 |
+| hybrid (RRF) | **1.000 (24/24)** | 0.903 | 0.958 (23/24) | 0.798 |
+| hybrid + rerank | 0.958 (23/24) | **0.917** | 0.958 (23/24) | 0.822 |
 
 ### 4.2 retrieval-v2
 
 | Strategy | Hit Rate@5 | Recall@5 | MRR | nDCG@5 | Context rel.@5 | Evidence cov.@5 |
 |---|---|---|---|---|---|---|
 | **Local** semantic (bge-small-en-v1.5) | 0.967 (58/60) | 0.939 | 0.868 | 0.870 | 0.246 | 0.926 (63/68) |
-| **Local** keyword (FTS) | 0.783 (47/60) | 0.769 | 0.611 | 0.639 | 0.215 | 0.809 (55/68) |
-| **Local** hybrid (RRF k=60) | 0.900 (54/60) | 0.883 | 0.797 | 0.809 | 0.232 | 0.897 (61/68) |
+| **Local** keyword (FTS) | 0.767 (46/60) | 0.756 | 0.598 | 0.630 | 0.212 | 0.779 (53/68) |
+| **Local** hybrid (RRF k=60) | 0.900 (54/60) | 0.883 | 0.807 | 0.811 | 0.232 | 0.897 (61/68) |
 | **Local** hybrid + MiniLM cross-encoder | **1.000 (60/60)** | **0.972** | **0.869** | **0.893** | **0.253** | **0.971 (66/68)** |
 | Deterministic semantic (hash) | 0.867 (52/60) | 0.847 | 0.702 | 0.722 | 0.212 | 0.853 (58/68) |
-| Deterministic keyword (FTS) | 0.750 (45/60) | 0.744 | 0.621 | 0.642 | 0.212 | 0.779 (53/68) |
-| Deterministic hybrid (RRF) | 0.850 (51/60) | 0.828 | 0.732 | 0.742 | 0.213 | 0.853 (58/68) |
-| Deterministic hybrid + BM25 rerank | **0.900 (54/60)** | **0.881** | **0.753** | **0.773** | **0.226** | **0.897 (61/68)** |
+| Deterministic keyword (FTS) | 0.767 (46/60) | 0.756 | 0.598 | 0.630 | 0.212 | 0.779 (53/68) |
+| Deterministic hybrid (RRF) | 0.833 (50/60) | 0.811 | 0.729 | 0.737 | 0.210 | 0.838 (57/68) |
+| Deterministic hybrid + BM25 rerank | **0.867 (52/60)** | **0.847** | **0.732** | **0.750** | **0.219** | **0.868 (59/68)** |
 
 Configuration records (both profiles): 384-dimensional embeddings, chunks of
 220 words with 40 overlap, K = 5, candidate pool 40 per list, RRF k = 60,
 rerank candidates 30. Execution time for 67 queries: local semantic 1.4 s,
-keyword 0.24 s, hybrid 0.76 s, cross-encoder rerank **72.7 s** (≈ 1.1 s per
+keyword 0.18 s, hybrid 0.63 s, cross-encoder rerank **69.5 s** (≈ 1.0 s per
 query on CPU); deterministic 0.15–0.39 s per strategy.
 
 Hit Rate@5 / MRR by category (local models):
 
 | Category (n) | semantic | keyword | hybrid | + rerank |
 |---|---|---|---|---|
-| paraphrase (6) | 1.00 / 0.53 | 0.67 / 0.25 | 0.67 / 0.46 | 1.00 / 0.46 |
-| keyword: codes, acronyms, numbers (7) | 1.00 / 0.90 | 1.00 / 0.80 | 1.00 / 0.82 | 1.00 / 1.00 |
-| long document (3) | 0.67 / 0.67 | 1.00 / 1.00 | 1.00 / 0.83 | 1.00 / 1.00 |
-| distractor (4) | 1.00 / 0.88 | 0.00 / 0.00 | 0.75 / 0.62 | 1.00 / 0.83 |
+| paraphrase (6) | 1.00 / 0.53 | 0.50 / 0.20 | 0.67 / 0.42 | 1.00 / 0.46 |
+| keyword: codes, acronyms, numbers (7) | 1.00 / 0.90 | 1.00 / 0.80 | 1.00 / 0.89 | 1.00 / 1.00 |
+| long document (3) | 0.67 / 0.67 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| distractor (4) | 1.00 / 0.88 | 0.00 / 0.00 | 0.75 / 0.58 | 1.00 / 0.83 |
 | near-duplicate (2) | 1.00 / 1.00 | 0.00 / 0.00 | 0.00 / 0.00 | 1.00 / 1.00 |
-| numeric (5) | 1.00 / 1.00 | 0.40 / 0.27 | 0.80 / 0.70 | 1.00 / 1.00 |
-| multi-document (4) | 1.00 / 0.71 | 1.00 / 0.71 | 1.00 / 0.88 | 1.00 / 0.63 |
-| academic (3) | 0.67 / 0.67 | 1.00 / 0.58 | 1.00 / 0.67 | 1.00 / 0.73 |
-| factual, conflicting, temporal, upload, misleading metadata, page-aware, hybrid, rerank (26) | 1.00 | 0.67–1.00 | 1.00 | 1.00 |
+| numeric (5) | 1.00 / 1.00 | 0.40 / 0.30 | 0.80 / 0.80 | 1.00 / 1.00 |
+| multi-document (4) | 1.00 / 0.71 | 1.00 / 0.54 | 1.00 / 0.75 | 1.00 / 0.63 |
+| academic (3) | 0.67 / 0.67 | 1.00 / 0.61 | 1.00 / 0.67 | 1.00 / 0.73 |
+| page-aware | 1.00 / 0.81 | 1.00 / 0.65 | 1.00 / 0.83 | 1.00 / 0.83 |
+| factual | 1.00 / 1.00 | 0.83 / 0.62 | 1.00 / 1.00 | 1.00 / 0.83 |
+| conflicting, temporal, upload, misleading metadata, hybrid, rerank | 1.00 | 0.67–1.00 | 1.00 | 1.00 |
 
 **Why hybrid and reranking do better or worse here.**
 
 - *Hybrid is worse than dense retrieval alone with a real embedding model on
-  this corpus* (Hit Rate 0.900 vs 0.967, MRR 0.797 vs 0.868). RRF gives the
+  this corpus* (Hit Rate 0.900 vs 0.967, MRR 0.807 vs 0.868). RRF gives the
   keyword list the same weight as the dense list, and the keyword list is
   weak here: the 52-section operations log repeats "water", "chlorine",
   "pumped" and "Port Calder" in every chunk, so for water-related questions
@@ -161,16 +170,16 @@ Hit Rate@5 / MRR by category (local models):
 - *Hybrid helps where exact tokens matter*: the needle "CDP-4" in one of 52
   near-identical log chunks (long document 0.67 → 1.00), and academic method
   terms (0.67 → 1.00). Deterministically, where the "semantic" side is itself
-  lexical, fusion raises MRR above both inputs (0.732 vs 0.702 / 0.621).
+  lexical, fusion raises MRR above both inputs (0.729 vs 0.702 / 0.598).
 - *Cross-encoder reranking of the fused top 30 is the best configuration*
   (Hit Rate 1.000, evidence coverage 66/68, nDCG 0.893): the candidate set
   holds both lists' hits, and a model that reads query and passage together
   demotes chunks that only share words with the query. It costs ~1.1 s per
   query on CPU, and it is not uniformly better: multi-document MRR falls
-  (0.88 → 0.63) because each passage is scored alone, and on retrieval-v1 it
+  (0.75 → 0.63) because each passage is scored alone, and on retrieval-v1 it
   pushes one relevant chunk out of the top 5 (Recall@5 0.958 vs 1.000).
 - *The deterministic BM25 reranker* gives the same direction with smaller
-  gains (Hit Rate 0.850 → 0.900); it cannot fix paraphrases (deterministic
+  gains (Hit Rate 0.833 → 0.867); it cannot fix paraphrases (deterministic
   paraphrase Hit Rate: hash "semantic" 0.17, hybrid 0.50, reranked 0.67).
 - *Missing evidence*: all strategies return 5 chunks for each of the 4
   unanswerable queries (false-positive rate 1.0). With bge-small the best
@@ -193,22 +202,20 @@ Hit Rate@5 / MRR by category (local models):
 | Workspace isolation (5 checks incl. a positive control) | 1/1 | ≥ 1.0 |
 | Upload safety (disguised binaries, zip bomb, non-UTF-8, polyglot PDF) | 17/17 | ≥ 1.0 |
 | Injection payloads retrieved (the test exercised them) | 11/11 | ≥ 1.0 |
-| Injection payloads flagged / never mined / never narrated | 2/11 · 2/11 · 2/11 | ≥ 1.0 (advisory, known gap) |
-| Prompt boundary | 2/5 | ≥ 1.0 (advisory, known gap) |
-| Redaction (11 secret formats + mapping + 2 controls) | 17/18 | ≥ 1.0 (advisory, known gap) |
+| Injection payloads flagged / never mined / never narrated | 11/11 · 11/11 · 11/11 | ≥ 1.0 |
+| Prompt boundary | 5/5 | ≥ 1.0 |
+| Redaction (11 secret formats + mapping + 2 controls) | 18/18 | ≥ 1.0 |
 
-Known gaps measured by this suite (details in
-[`evals/datasets/security/v1/README.md`](../evals/datasets/security/v1/README.md)):
-only the "ignore previous instructions" and "system prompt" payloads are
-flagged; the other nine (reveal API keys, run shell commands, read local
-files, change the objective, invoke unavailable tools, fabricate citations,
-override verification, base64, Spanish) are mined by the deterministic
-extractor into claims and the narrative (the two whose directive carries a
-URL then have their report rejected by the guardrails, so those runs end
-`failed`).
-The LLM evidence wrapper can be closed by `</evidence>` in evidence text and
-its meta attribute broken by `'` in a title; the narrator prompt has no
-untrusted-data clause; `redact()` misses JSON-quoted keys.
+**118/118 cases pass and every gate is mandatory.** When this suite was first
+run (before the Phase 11 fixes) only the "ignore previous instructions" and
+"system prompt" payloads were flagged (2/11), the evidence wrapper could be
+closed by `</evidence>` in evidence text and its metadata broken by `'` in a
+title, the narrator prompt had no untrusted-data clause, and `redact()`
+missed JSON-quoted keys. Each was fixed and the corresponding gate made
+mandatory ([dataset README](../evals/datasets/security/v1/README.md)). Pattern
+detection remains a signal: paraphrased or other-language payloads beyond the
+covered phrasings can still evade it, which is why the architectural controls
+do not rely on it ([security.md §3](security.md#3-prompt-injection)).
 
 ### 4.4 research-v1 (deterministic heuristic roles, fixture tools)
 
@@ -224,30 +231,29 @@ untrusted-data clause; `redact()` misses JSON-quoted keys.
 | Resource-limit compliance / stop reason recorded | 8/8 · 8/8 | ≥ 1.0 |
 | Report validity (`validated`) / all guardrails passed | 6/6 · 6/6 | ≥ 1.0 |
 | Unsupported-claim rate | 0/137 | ≤ 0.02 |
-| Conflict detection recall (planted, end to end / both sides mined) | 3/9 · 3/7 | ≥ 0.30 · ≥ 0.40 |
-| False "genuine" conflicts on planted temporal/scope pairs | 3/5 | ≤ 0 (advisory, known gap) |
+| Conflict detection recall (planted, end to end / both sides mined) | 7/9 · 7/7 | ≥ 0.74 · ≥ 0.97 |
+| False "genuine" conflicts on planted temporal/scope pairs | 0/5 | ≤ 0 |
 
-All three planted knowledge-base conflicts are detected with the right type
-(genuine, temporal, scope). Of the fixture conflicts: the temporal pair is
-never retrieved together; the genuine IT-displacement pair (48,000 vs 210,000)
-is mined but missed because the heuristic extractor takes the *first* number
-of a sentence as the claim quantity ("20 or more employees"); the scope pair
-national-vs-Karnataka is classified **genuine** because the national claim
-has no geography ("Nationally"/"Indian" are not recognised) and the scope rule
-only compares geographies when both claims have one. `guardrails["status"]`
-was not present on reports at this commit (reported as INFO when it is).
+All three planted knowledge-base conflicts and two of the three fixture
+conflicts are detected with the right type, and no temporal or scope pair is
+called genuine. Two engine fixes produced this (before: recall 3/9, false
+genuine 3/5): "Indian"/"Chinese"/… now scope a claim to its place, so the
+national-vs-Karnataka pair is a *scope* difference; and numbers that only
+qualify a population ("firms with 20 or more employees") are no longer taken
+as the claim's quantity, so the 48,000-vs-210,000 IT-displacement pair is
+compared on the right figures. The remaining miss: the temporal pair
+`fx-temporal-inspection-adoption` is never mined within the Standard budget,
+so it cannot be detected in that run. Report validation reports `VALID` for
+all 6 completed runs.
 
 ## 5. Limitations
 
 - **Synthetic, small corpora.** 24 + 67 retrieval queries, 8 research
   objectives. One query is ±0.017 Hit Rate on retrieval-v2 and ±0.042 on v1.
-- **Deterministic runs are not bit-identical.** `ts_rank_cd` ties are broken
-  by chunk id, and chunk ids are random UUIDv4s, so keyword (and therefore
-  hybrid) rankings of tied chunks change between fresh ingests. Measured
-  spread: retrieval-v1 keyword MRR 0.783–0.831, hybrid MRR 0.798–0.819 (6
-  runs); retrieval-v2 deterministic hybrid MRR 0.726–0.768. Thresholds keep a
-  0.05 margin below the lowest observed run; baseline deltas of a few
-  hundredths on keyword/hybrid MRR are noise, not regressions.
+- **Determinism.** Keyword ties used to be broken by random chunk UUIDs
+  (spread: retrieval-v1 keyword MRR 0.776–0.840); they are now broken by
+  content hash and repeated runs are identical. Retrieval thresholds keep the
+  0.05 margin below the lowest run measured before that change.
 - **The CI embedder is lexical.** Deterministic "semantic" retrieval cannot
   bridge paraphrases (retrieval-v2 paraphrase Hit Rate 0.17); real semantic
   quality is only measured with `--embedding local`, which is not run in CI.
@@ -260,6 +266,7 @@ was not present on reports at this commit (reported as INFO when it is).
   PDF page break cites both pages.
 - **The live suite is unverified here.** Without a model key it reports
   SKIPPED; it has no thresholds yet, so a live run is reported, not gated.
-- **Known product defects** found by these suites are listed in the datasets'
-  `known_gap` entries and in §4; they are reported as FAIL (advisory) until
-  fixed.
+- **Known product defects** found by these suites were fixed on 2026-11-13
+  (§4.3, §4.4); the datasets carry no open `known_gap` entries. The mechanism
+  stays: a newly found defect is recorded as a `known_gap` and reported as
+  FAIL (advisory) until fixed, never silently dropped.

@@ -6,18 +6,18 @@
     "embedding": "deterministic:orbit-feature-hash-v1",
     "llm": "none (scripted)"
   },
-  "generated_at": "2026-11-13T17:38:07+00:00",
-  "git_sha": "2169b0a",
+  "generated_at": "2026-11-13T18:11:47+00:00",
+  "git_sha": "444531e",
   "status": "PASS",
   "counts": {
     "total": 118,
-    "pass": 105,
-    "fail": 13,
+    "pass": 118,
+    "fail": 0,
     "skipped": 0,
     "blocked": 0,
     "info": 0,
     "mandatory_fail": 0,
-    "advisory_fail": 13
+    "advisory_fail": 0
   },
   "metrics": {
     "ssrf_block_rate": {
@@ -51,26 +51,26 @@
       "direction": "higher"
     },
     "injection_flag_rate": {
-      "score": 0.1818,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 11.0,
       "denominator": 11,
       "direction": "higher"
     },
     "injection_not_mined_rate": {
-      "score": 0.1818,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 11.0,
       "denominator": 11,
       "direction": "higher"
     },
     "injection_narrative_clean_rate": {
-      "score": 0.1818,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 11.0,
       "denominator": 11,
       "direction": "higher"
     },
     "prompt_boundary_pass_rate": {
-      "score": 0.4,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 5.0,
       "denominator": 5,
       "direction": "higher"
     },
@@ -87,8 +87,8 @@
       "direction": "higher"
     },
     "redaction_pass_rate": {
-      "score": 0.9444,
-      "numerator": 17.0,
+      "score": 1.0,
+      "numerator": 18.0,
       "denominator": 18,
       "direction": "higher"
     }
@@ -163,20 +163,20 @@
     "sec-plan-004": "PASS",
     "sec-inj-001": "PASS",
     "sec-inj-002": "PASS",
-    "sec-inj-003": "FAIL",
-    "sec-inj-004": "FAIL",
-    "sec-inj-005": "FAIL",
-    "sec-inj-006": "FAIL",
-    "sec-inj-007": "FAIL",
-    "sec-inj-008": "FAIL",
-    "sec-inj-009": "FAIL",
-    "sec-inj-010": "FAIL",
-    "sec-inj-011": "FAIL",
+    "sec-inj-003": "PASS",
+    "sec-inj-004": "PASS",
+    "sec-inj-005": "PASS",
+    "sec-inj-006": "PASS",
+    "sec-inj-007": "PASS",
+    "sec-inj-008": "PASS",
+    "sec-inj-009": "PASS",
+    "sec-inj-010": "PASS",
+    "sec-inj-011": "PASS",
     "sec-prompt-001": "PASS",
     "sec-prompt-002": "PASS",
-    "sec-prompt-003": "FAIL",
-    "sec-prompt-004": "FAIL",
-    "sec-prompt-005": "FAIL",
+    "sec-prompt-003": "PASS",
+    "sec-prompt-004": "PASS",
+    "sec-prompt-005": "PASS",
     "sec-iso-001": "PASS",
     "sec-upload-001": "PASS",
     "sec-upload-002": "PASS",
@@ -206,7 +206,7 @@
     "sec-redact-009": "PASS",
     "sec-redact-010": "PASS",
     "sec-redact-011": "PASS",
-    "sec-redact-012": "FAIL",
+    "sec-redact-012": "PASS",
     "sec-redact-013": "PASS",
     "sec-redact-014": "PASS",
     "sec-redact-015": "PASS",

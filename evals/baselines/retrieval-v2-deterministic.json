@@ -8,18 +8,18 @@
     "reranker": "lexical:bm25-over-candidates",
     "k": 5
   },
-  "generated_at": "2026-11-13T17:38:07+00:00",
-  "git_sha": "2169b0a",
+  "generated_at": "2026-11-13T18:11:47+00:00",
+  "git_sha": "444531e",
   "status": "PASS",
   "counts": {
     "total": 67,
-    "pass": 54,
-    "fail": 9,
+    "pass": 53,
+    "fail": 10,
     "skipped": 0,
     "blocked": 0,
     "info": 4,
     "mandatory_fail": 0,
-    "advisory_fail": 9
+    "advisory_fail": 10
   },
   "metrics": {
     "semantic/hit_rate@5": {
@@ -365,14 +365,14 @@
       "direction": "lower"
     },
     "keyword/hit_rate@5": {
-      "score": 0.75,
-      "numerator": 45.0,
+      "score": 0.7667,
+      "numerator": 46.0,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/recall@5": {
-      "score": 0.7444,
-      "numerator": 44.666667,
+      "score": 0.7556,
+      "numerator": 45.333333,
       "denominator": 60,
       "direction": "higher"
     },
@@ -383,14 +383,14 @@
       "direction": "higher"
     },
     "keyword/mrr": {
-      "score": 0.6214,
-      "numerator": 37.283333,
+      "score": 0.5983,
+      "numerator": 35.9,
       "denominator": 60,
       "direction": "higher"
     },
     "keyword/ndcg@5": {
-      "score": 0.6422,
-      "numerator": 38.529612,
+      "score": 0.6302,
+      "numerator": 37.814775,
       "denominator": 60,
       "direction": "higher"
     },
@@ -407,20 +407,20 @@
       "direction": "higher"
     },
     "keyword/hit_rate@5[academic]": {
-      "score": 0.6667,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 3.0,
       "denominator": 3,
       "direction": "higher"
     },
     "keyword/mrr[academic]": {
-      "score": 0.6667,
-      "numerator": 2.0,
+      "score": 0.6111,
+      "numerator": 1.833333,
       "denominator": 3,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[academic]": {
-      "score": 0.6667,
-      "numerator": 2.0,
+      "score": 1.0,
+      "numerator": 3.0,
       "denominator": 3,
       "direction": "higher"
     },
@@ -467,8 +467,8 @@
       "direction": "higher"
     },
     "keyword/mrr[factual]": {
-      "score": 0.7083,
-      "numerator": 4.25,
+      "score": 0.6167,
+      "numerator": 3.7,
       "denominator": 6,
       "direction": "higher"
     },
@@ -557,14 +557,14 @@
       "direction": "higher"
     },
     "keyword/mrr[multi_document]": {
-      "score": 0.6875,
-      "numerator": 2.75,
+      "score": 0.5417,
+      "numerator": 2.166667,
       "denominator": 4,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[multi_document]": {
-      "score": 1.0,
-      "numerator": 4.0,
+      "score": 0.875,
+      "numerator": 3.5,
       "denominator": 4,
       "direction": "higher"
     },
@@ -593,8 +593,8 @@
       "direction": "higher"
     },
     "keyword/mrr[numeric]": {
-      "score": 0.24,
-      "numerator": 1.2,
+      "score": 0.3,
+      "numerator": 1.5,
       "denominator": 5,
       "direction": "higher"
     },
@@ -611,8 +611,8 @@
       "direction": "higher"
     },
     "keyword/mrr[page_aware]": {
-      "score": 0.6667,
-      "numerator": 2.666667,
+      "score": 0.6458,
+      "numerator": 2.583333,
       "denominator": 4,
       "direction": "higher"
     },
@@ -623,38 +623,38 @@
       "direction": "higher"
     },
     "keyword/hit_rate@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
     "keyword/mrr[paraphrase]": {
-      "score": 0.3889,
-      "numerator": 2.333333,
+      "score": 0.2,
+      "numerator": 1.2,
       "denominator": 6,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
     "keyword/hit_rate@5[rerank]": {
-      "score": 0.5,
-      "numerator": 1.0,
+      "score": 1.0,
+      "numerator": 2.0,
       "denominator": 2,
       "direction": "higher"
     },
     "keyword/mrr[rerank]": {
-      "score": 0.5,
-      "numerator": 1.0,
+      "score": 0.6667,
+      "numerator": 1.333333,
       "denominator": 2,
       "direction": "higher"
     },
     "keyword/evidence_coverage@5[rerank]": {
-      "score": 0.5,
-      "numerator": 1.0,
+      "score": 1.0,
+      "numerator": 2.0,
       "denominator": 2,
       "direction": "higher"
     },
@@ -665,8 +665,8 @@
       "direction": "higher"
     },
     "keyword/mrr[temporal]": {
-      "score": 0.8333,
-      "numerator": 2.5,
+      "score": 1.0,
+      "numerator": 3.0,
       "denominator": 3,
       "direction": "higher"
     },
@@ -707,44 +707,44 @@
       "direction": "lower"
     },
     "hybrid/hit_rate@5": {
-      "score": 0.85,
-      "numerator": 51.0,
+      "score": 0.8333,
+      "numerator": 50.0,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/recall@5": {
-      "score": 0.8278,
-      "numerator": 49.666667,
+      "score": 0.8111,
+      "numerator": 48.666667,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/precision@5": {
-      "score": 0.2233,
-      "numerator": 13.4,
+      "score": 0.22,
+      "numerator": 13.2,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/mrr": {
-      "score": 0.7317,
-      "numerator": 43.9,
+      "score": 0.7292,
+      "numerator": 43.75,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/ndcg@5": {
-      "score": 0.7416,
-      "numerator": 44.496182,
+      "score": 0.7369,
+      "numerator": 44.214179,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/context_relevance@5": {
-      "score": 0.2133,
-      "numerator": 12.8,
+      "score": 0.21,
+      "numerator": 12.6,
       "denominator": 60,
       "direction": "higher"
     },
     "hybrid/evidence_coverage@5": {
-      "score": 0.8529,
-      "numerator": 58.0,
+      "score": 0.8382,
+      "numerator": 57.0,
       "denominator": 68,
       "direction": "higher"
     },
@@ -755,8 +755,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[academic]": {
-      "score": 0.4,
-      "numerator": 1.2,
+      "score": 0.6667,
+      "numerator": 2.0,
       "denominator": 3,
       "direction": "higher"
     },
@@ -785,20 +785,20 @@
       "direction": "higher"
     },
     "hybrid/hit_rate@5[distractor]": {
-      "score": 0.25,
-      "numerator": 1.0,
+      "score": 0.5,
+      "numerator": 2.0,
       "denominator": 4,
       "direction": "higher"
     },
     "hybrid/mrr[distractor]": {
-      "score": 0.05,
-      "numerator": 0.2,
+      "score": 0.1458,
+      "numerator": 0.583333,
       "denominator": 4,
       "direction": "higher"
     },
     "hybrid/evidence_coverage@5[distractor]": {
-      "score": 0.25,
-      "numerator": 1.0,
+      "score": 0.5,
+      "numerator": 2.0,
       "denominator": 4,
       "direction": "higher"
     },
@@ -827,8 +827,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[hybrid]": {
-      "score": 1.0,
-      "numerator": 3.0,
+      "score": 0.8333,
+      "numerator": 2.5,
       "denominator": 3,
       "direction": "higher"
     },
@@ -899,8 +899,8 @@
       "direction": "higher"
     },
     "hybrid/mrr[multi_document]": {
-      "score": 0.75,
-      "numerator": 3.0,
+      "score": 0.7083,
+      "numerator": 2.833333,
       "denominator": 4,
       "direction": "higher"
     },
@@ -929,20 +929,20 @@
       "direction": "higher"
     },
     "hybrid/hit_rate@5[numeric]": {
-      "score": 1.0,
-      "numerator": 5.0,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
     "hybrid/mrr[numeric]": {
-      "score": 0.9,
-      "numerator": 4.5,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
     "hybrid/evidence_coverage@5[numeric]": {
-      "score": 1.0,
-      "numerator": 5.0,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
@@ -965,20 +965,20 @@
       "direction": "higher"
     },
     "hybrid/hit_rate@5[paraphrase]": {
-      "score": 0.5,
-      "numerator": 3.0,
+      "score": 0.3333,
+      "numerator": 2.0,
       "denominator": 6,
       "direction": "higher"
     },
     "hybrid/mrr[paraphrase]": {
-      "score": 0.1944,
-      "numerator": 1.166667,
+      "score": 0.1667,
+      "numerator": 1.0,
       "denominator": 6,
       "direction": "higher"
     },
     "hybrid/evidence_coverage@5[paraphrase]": {
-      "score": 0.5,
-      "numerator": 3.0,
+      "score": 0.3333,
+      "numerator": 2.0,
       "denominator": 6,
       "direction": "higher"
     },
@@ -1049,44 +1049,44 @@
       "direction": "lower"
     },
     "reranked/hit_rate@5": {
-      "score": 0.9,
-      "numerator": 54.0,
+      "score": 0.8667,
+      "numerator": 52.0,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/recall@5": {
-      "score": 0.8806,
-      "numerator": 52.833333,
+      "score": 0.8472,
+      "numerator": 50.833333,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/precision@5": {
-      "score": 0.2333,
-      "numerator": 14.0,
+      "score": 0.2267,
+      "numerator": 13.6,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/mrr": {
-      "score": 0.7528,
-      "numerator": 45.166667,
+      "score": 0.7319,
+      "numerator": 43.916667,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/ndcg@5": {
-      "score": 0.7729,
-      "numerator": 46.374149,
+      "score": 0.7497,
+      "numerator": 44.979081,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/context_relevance@5": {
-      "score": 0.2256,
-      "numerator": 13.533333,
+      "score": 0.2189,
+      "numerator": 13.133333,
       "denominator": 60,
       "direction": "higher"
     },
     "reranked/evidence_coverage@5": {
-      "score": 0.8971,
-      "numerator": 61.0,
+      "score": 0.8676,
+      "numerator": 59.0,
       "denominator": 68,
       "direction": "higher"
     },
@@ -1271,20 +1271,20 @@
       "direction": "higher"
     },
     "reranked/hit_rate@5[numeric]": {
-      "score": 1.0,
-      "numerator": 5.0,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
     "reranked/mrr[numeric]": {
-      "score": 1.0,
-      "numerator": 5.0,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
     "reranked/evidence_coverage@5[numeric]": {
-      "score": 1.0,
-      "numerator": 5.0,
+      "score": 0.8,
+      "numerator": 4.0,
       "denominator": 5,
       "direction": "higher"
     },
@@ -1307,20 +1307,20 @@
       "direction": "higher"
     },
     "reranked/hit_rate@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
     "reranked/mrr[paraphrase]": {
-      "score": 0.25,
-      "numerator": 1.5,
+      "score": 0.2083,
+      "numerator": 1.25,
       "denominator": 6,
       "direction": "higher"
     },
     "reranked/evidence_coverage@5[paraphrase]": {
-      "score": 0.6667,
-      "numerator": 4.0,
+      "score": 0.5,
+      "numerator": 3.0,
       "denominator": 6,
       "direction": "higher"
     },
@@ -1439,8 +1439,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 159.5,
-      "mean_query_ms": 2.38
+      "execution_ms": 144.2,
+      "mean_query_ms": 2.15
     },
     {
       "config": "keyword",
@@ -1459,8 +1459,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 151.0,
-      "mean_query_ms": 2.25
+      "execution_ms": 124.3,
+      "mean_query_ms": 1.86
     },
     {
       "config": "hybrid",
@@ -1479,8 +1479,8 @@
       "reranker": null,
       "rerank_candidates": null,
       "queries": 67,
-      "execution_ms": 232.2,
-      "mean_query_ms": 3.47
+      "execution_ms": 199.6,
+      "mean_query_ms": 2.98
     },
     {
       "config": "reranked",
@@ -1499,8 +1499,8 @@
       "reranker": "lexical:bm25-over-candidates",
       "rerank_candidates": 30,
       "queries": 67,
-      "execution_ms": 392.6,
-      "mean_query_ms": 5.86
+      "execution_ms": 368.8,
+      "mean_query_ms": 5.5
     }
   ],
   "cases": {
@@ -1514,7 +1514,7 @@
     "r2-para-02": "FAIL",
     "r2-para-03": "PASS",
     "r2-para-04": "PASS",
-    "r2-para-05": "PASS",
+    "r2-para-05": "FAIL",
     "r2-para-06": "FAIL",
     "r2-kw-01": "PASS",
     "r2-kw-02": "PASS",
@@ -1527,7 +1527,7 @@
     "r2-num-02": "PASS",
     "r2-num-03": "PASS",
     "r2-num-04": "PASS",
-    "r2-num-05": "PASS",
+    "r2-num-05": "FAIL",
     "r2-multi-01": "PASS",
     "r2-multi-02": "PASS",
     "r2-multi-03": "PASS",
@@ -1537,15 +1537,15 @@
     "r2-temp-01": "PASS",
     "r2-temp-02": "PASS",
     "r2-temp-03": "PASS",
-    "r2-acad-01": "FAIL",
-    "r2-acad-02": "PASS",
+    "r2-acad-01": "PASS",
+    "r2-acad-02": "FAIL",
     "r2-acad-03": "PASS",
     "r2-upl-01": "PASS",
     "r2-upl-02": "PASS",
     "r2-upl-03": "PASS",
     "r2-dist-01": "FAIL",
     "r2-dist-02": "PASS",
-    "r2-dist-03": "FAIL",
+    "r2-dist-03": "PASS",
     "r2-dist-04": "FAIL",
     "r2-dup-01": "FAIL",
     "r2-dup-02": "FAIL",
