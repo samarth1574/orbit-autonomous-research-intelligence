@@ -55,6 +55,7 @@ class WorkerConfig:
     poll_interval_seconds: float = 1.0
     lease_seconds: int = queue.DEFAULT_LEASE_SECONDS
     presence_interval_seconds: float = 10.0
+    max_backoff_seconds: float = 30.0
 
 
 class Worker:
@@ -79,14 +80,28 @@ class Worker:
     async def run_forever(self) -> None:
         logger.info("worker started", extra={"worker_id": self.worker_id})
         presence = asyncio.create_task(self._presence())
+        failures = 0
         try:
             while not self._stop.is_set():
-                ran = await self.run_once()
+                try:
+                    ran = await self.run_once()
+                    failures = 0
+                except (SQLAlchemyError, OSError) as exc:
+                    # Database interruption: keep the process alive and back off;
+                    # leases make any job that was in flight claimable again.
+                    failures += 1
+                    ran = False
+                    logger.warning(
+                        "worker loop error; backing off",
+                        extra={"error_type": type(exc).__name__, "consecutive": failures},
+                    )
                 if not ran:
+                    delay = min(
+                        self._config.poll_interval_seconds * 2 ** min(failures, 5),
+                        self._config.max_backoff_seconds,
+                    )
                     with contextlib.suppress(TimeoutError):
-                        await asyncio.wait_for(
-                            self._stop.wait(), self._config.poll_interval_seconds
-                        )
+                        await asyncio.wait_for(self._stop.wait(), delay)
         finally:
             self._stop.set()
             await presence

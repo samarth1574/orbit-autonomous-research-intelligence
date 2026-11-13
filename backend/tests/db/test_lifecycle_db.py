@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -194,3 +195,34 @@ async def test_queued_job_counts_are_workspace_scoped(client: TestClient) -> Non
     assert alice["queued_jobs"] == 1
     assert alice["oldest_queued_seconds"] is not None
     assert bob["queued_jobs"] == 0
+
+
+async def test_worker_survives_a_database_interruption(engine: AsyncEngine) -> None:
+    """The loop backs off on database errors and resumes when the database returns."""
+    real = async_sessionmaker(engine, expire_on_commit=False)
+    calls = {"n": 0}
+
+    class FlakySessions:
+        def __call__(self) -> AsyncSession:
+            calls["n"] += 1
+            if calls["n"] <= 3:
+                raise OperationalError("SELECT 1", {}, OSError("connection refused"))
+            return real()
+
+    worker = Worker(
+        FlakySessions(),  # type: ignore[arg-type]  # a sessionmaker that fails at first
+        {},
+        WorkerConfig(
+            poll_interval_seconds=0.01, presence_interval_seconds=60, max_backoff_seconds=0.05
+        ),
+        worker_id="flaky-worker",
+    )
+    running = asyncio.create_task(worker.run_forever())
+    for _ in range(200):
+        if calls["n"] > 6:
+            break
+        await asyncio.sleep(0.01)
+    assert not running.done()  # still alive after the failures
+    worker.stop()
+    await asyncio.wait_for(running, timeout=5)
+    assert calls["n"] > 6  # it kept polling once the database came back
