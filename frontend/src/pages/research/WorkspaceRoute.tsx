@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/misc";
-import { isApiError } from "@/lib/api/errors";
+import { isNotFoundError } from "@/lib/api/errors";
 import { useCancelTask, useTask } from "@/lib/api/queries";
 import type { TaskDetail } from "@/lib/api/schemas";
 import type { StreamState } from "@/lib/api/stream";
@@ -256,9 +256,17 @@ function WorkspaceTabs({ task }: { task: TaskDetail }) {
   const { pathname } = useLocation();
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
-    // On narrow screens keep the active tab visible in the scrollable strip.
-    const active = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (active && typeof active.scrollIntoView === "function") active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // On narrow screens keep the active tab visible in the scrollable strip. Only the
+    // strip scrolls: `scrollIntoView` would also scroll the page vertically whenever the
+    // strip sits below the fold (e.g. on phones), hiding the task header on load.
+    const strip = nav.current;
+    const active = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !active) return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    const gutter = 16;
+    if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left - gutter;
+    else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right + gutter;
   }, [pathname]);
   return (
     <nav ref={nav} aria-label="Research workspace" className="scrollbar-thin -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -327,7 +335,7 @@ function Workspace({ taskId }: { taskId: string }) {
     );
   }
   if (task.isError) {
-    if (isApiError(task.error) && task.error.status === 404) {
+    if (isNotFoundError(task.error)) {
       return (
         <Card className="mx-auto max-w-lg">
           <EmptyState

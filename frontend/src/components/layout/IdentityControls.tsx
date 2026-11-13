@@ -21,7 +21,7 @@ import { useTheme, type ThemePreference } from "@/lib/theme";
 /** Always visible in dev auth mode so nobody mistakes it for a real session. */
 export function DevIdentityBadge({ className }: { className?: string }) {
   const auth = useAuth();
-  if (!auth.dev) return null;
+  if (!auth.dev?.current) return null;
   return (
     <Tooltip content="Requests carry X-Dev-User. The API honours it only with APP_ENV=development/test and DEV_AUTH_ENABLED=true.">
       <Badge tone="warning" className={className} tabIndex={0}>
@@ -96,7 +96,7 @@ export function UserMenu() {
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Switch development identity</DropdownMenuLabel>
             <DropdownMenuRadioGroup
-              value={auth.dev.current}
+              value={auth.dev.current ?? ""}
               onValueChange={(value) => {
                 auth.dev?.switchUser(value);
               }}

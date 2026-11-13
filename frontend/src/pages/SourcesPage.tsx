@@ -258,7 +258,7 @@ function DocumentLibrary() {
         />
       ) : null}
       {items.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[720px] text-[13px]">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -330,7 +330,7 @@ export function SourcesPage() {
         title="Sources"
         description="Your private document library. Research tasks with “Your documents” enabled retrieve from it with hybrid (dense + keyword) search."
       />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <UploadCard />
         <DocumentLibrary />
       </div>

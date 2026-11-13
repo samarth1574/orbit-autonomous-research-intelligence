@@ -57,6 +57,21 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
+/**
+ * "This resource does not exist" for the URL the user opened: a 404, or a 422
+ * that only rejects a path parameter (a malformed id such as `/research/abc`
+ * can never name an existing resource).
+ */
+export function isNotFoundError(value: unknown): boolean {
+  if (!isApiError(value)) return false;
+  if (value.status === 404) return true;
+  return (
+    value.status === 422 &&
+    value.details.length > 0 &&
+    value.details.every((detail) => typeof detail.field === "string" && detail.field.startsWith("path."))
+  );
+}
+
 export function isAbortError(value: unknown): boolean {
   return (
     (value instanceof DOMException && value.name === "AbortError") ||

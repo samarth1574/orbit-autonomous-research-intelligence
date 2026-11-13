@@ -135,7 +135,7 @@ function ResearchConfigCard() {
     <Card>
       <CardHeader title="Research configuration" description={description} icon={<SlidersHorizontal />} />
       <CardContent className="space-y-4">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[420px] text-[13px]">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">

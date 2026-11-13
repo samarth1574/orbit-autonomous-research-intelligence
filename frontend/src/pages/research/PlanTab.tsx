@@ -12,7 +12,7 @@ import { useWorkspace } from "./context";
 
 function StepTable({ steps }: { steps: readonly Step[] }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[640px] text-[13px]">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -57,7 +57,7 @@ export function PlanTab() {
   const plan = task.plan;
   const versions = [...new Set(task.steps.map((step) => step.plan_version))].sort((a, b) => b - a);
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="space-y-5">
         <Card>
           <CardHeader

@@ -6,6 +6,7 @@ import { afterEach } from "vitest";
 afterEach(() => {
   cleanup();
   document.documentElement.classList.remove("dark");
+  window.sessionStorage.clear(); // the dev identity is tab-scoped; every test starts as a fresh tab
 });
 
 // jsdom gaps used by Radix primitives and charts.

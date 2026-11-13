@@ -1,9 +1,14 @@
+import { FlaskConical } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 
 import { LogoMark } from "@/components/brand/Logo";
 import { Spinner } from "@/components/states/states";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/misc";
 import { useAuth } from "@/lib/auth/context";
+import { safeRedirectPath } from "@/lib/auth/redirect";
 
 const ClerkSignIn = lazy(() => import("@/lib/auth/clerk").then((module) => ({ default: module.ClerkSignIn })));
 const ClerkSignUp = lazy(() => import("@/lib/auth/clerk").then((module) => ({ default: module.ClerkSignUp })));
@@ -44,9 +49,62 @@ function AuthLayout({ children }: { children: ReactNode }) {
   );
 }
 
+/** Dev mode: there are no accounts, so signing in means choosing one of the configured identities. */
+function DevSignIn() {
+  const auth = useAuth();
+  if (!auth.dev) return null;
+  const { users, switchUser } = auth.dev;
+  return (
+    <div className="w-full max-w-sm space-y-6">
+      <div className="space-y-3">
+        <LogoMark className="lg:hidden" />
+        <Badge tone="warning">
+          <FlaskConical aria-hidden="true" />
+          <span>Development identity</span>
+        </Badge>
+        <h1 className="text-xl font-semibold tracking-tight">Sign in to ORBIT</h1>
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          Development mode has no real accounts. Choose an identity: requests carry <code className="font-mono text-[12px]">X-Dev-User</code>,
+          which the API honours only with <code className="font-mono text-[12px]">APP_ENV=development</code> or{" "}
+          <code className="font-mono text-[12px]">test</code> and <code className="font-mono text-[12px]">DEV_AUTH_ENABLED=true</code>. Each
+          identity has its own workspace.
+        </p>
+      </div>
+      <ul className="space-y-2" aria-label="Development identities">
+        {users.map((user) => (
+          <li key={user}>
+            <Button
+              variant="secondary"
+              className="h-auto w-full justify-start py-2.5"
+              onClick={() => {
+                switchUser(user);
+              }}
+            >
+              <Avatar name={user} />
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[11px] font-normal text-muted-foreground">Continue as</span>
+                <span className="font-mono text-[13px]">{user}</span>
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function SignInPage() {
   const auth = useAuth();
-  if (auth.mode === "dev" || auth.status === "signed-in") return <Navigate to="/" replace />;
+  const [params] = useSearchParams();
+  if (auth.mode === "dev") {
+    if (auth.status === "signed-in") return <Navigate to={safeRedirectPath(params.get("redirect_url"))} replace />;
+    return (
+      <AuthLayout>
+        <DevSignIn />
+      </AuthLayout>
+    );
+  }
+  if (auth.status === "signed-in") return <Navigate to="/" replace />;
   return (
     <AuthLayout>
       <ClerkSignIn />
@@ -56,7 +114,8 @@ export function SignInPage() {
 
 export function SignUpPage() {
   const auth = useAuth();
-  if (auth.mode === "dev" || auth.status === "signed-in") return <Navigate to="/" replace />;
+  if (auth.mode === "dev") return <Navigate to={auth.status === "signed-in" ? "/" : "/sign-in"} replace />;
+  if (auth.status === "signed-in") return <Navigate to="/" replace />;
   return (
     <AuthLayout>
       <ClerkSignUp />

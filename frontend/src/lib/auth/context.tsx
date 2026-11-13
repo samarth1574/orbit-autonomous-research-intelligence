@@ -13,7 +13,9 @@ export interface AuthUser {
 
 export interface DevIdentityControls {
   users: readonly string[];
-  current: string;
+  /** Null after a dev sign-out. */
+  current: string | null;
+  /** Selects (signs in as) a configured identity. */
   switchUser: (userId: string) => void;
 }
 

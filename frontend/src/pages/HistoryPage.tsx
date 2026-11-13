@@ -82,12 +82,12 @@ export function HistoryPage() {
         <form
           role="search"
           aria-label="Filter research history"
-          className="grid gap-3 md:grid-cols-[minmax(0,1fr)_160px_150px_150px_150px_auto] md:items-end"
+          className="grid gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1fr)_160px_150px_150px_150px_auto]"
           onSubmit={(event) => {
             event.preventDefault();
           }}
         >
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 sm:col-span-2 xl:col-span-1">
             <Label htmlFor="history-search">Search objectives</Label>
             <div className="relative">
               <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-foreground" />
@@ -164,6 +164,7 @@ export function HistoryPage() {
           </div>
           <Button
             variant="ghost"
+            className="justify-self-start"
             disabled={!filtered && !search}
             onClick={() => {
               setSearch("");

@@ -51,4 +51,22 @@ describe("SafeMarkdown sanitization", () => {
     await userEvent.click(buttons[1] ?? document.body);
     expect(onSelect).toHaveBeenCalledWith("2");
   });
+
+  it("keeps citation buttons (and their focus) across re-renders with new handlers", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const markdown = "Employment shifted [1].";
+    const { rerender } = render(<SafeMarkdown markdown={markdown} citations={{ labels: new Set(["1"]), onSelect: first }} />);
+    const button = screen.getByRole("button", { name: "Citation 1: open evidence" });
+    button.focus();
+
+    // The parent re-renders (e.g. the URL changed when the evidence drawer opened) with a fresh handlers object.
+    rerender(<SafeMarkdown markdown={markdown} citations={{ labels: new Set(["1"]), onSelect: second }} />);
+    const after = screen.getByRole("button", { name: "Citation 1: open evidence" });
+    expect(after).toBe(button); // same DOM node: not remounted
+    expect(after).toHaveFocus();
+    await userEvent.click(after);
+    expect(second).toHaveBeenCalledWith("1");
+    expect(first).not.toHaveBeenCalled();
+  });
 });

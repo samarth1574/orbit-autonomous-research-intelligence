@@ -78,7 +78,7 @@ function EvaluationResults({ summary }: { summary: EvaluationSummary }) {
                   }
                 />
                 {latest && metricKeys.length > 0 ? (
-                  <CardContent className="overflow-x-auto">
+                  <CardContent className="relative overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
                         <tr className="border-b border-border text-left text-xs text-muted-foreground">

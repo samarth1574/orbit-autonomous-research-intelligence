@@ -197,29 +197,33 @@ export function ColumnChart({
           </div>
         ) : null}
       </div>
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Period</th>
-            {series.map((item) => (
-              <th key={item.key} scope="col">
-                {item.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((datum, index) => (
-            <tr key={`${datum.label}-${index}`}>
-              <th scope="row">{datum.fullLabel ?? datum.label}</th>
+      {/* sr-only goes on a wrapper: on a <table> it neither shrinks nor clips (tables ignore
+          width/overflow), so the hidden table would widen the page on narrow screens. */}
+      <div className="sr-only">
+        <table>
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Period</th>
               {series.map((item) => (
-                <td key={item.key}>{formatValue(datum.values[item.key] ?? 0)}</td>
+                <th key={item.key} scope="col">
+                  {item.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.map((datum, index) => (
+              <tr key={`${datum.label}-${index}`}>
+                <th scope="row">{datum.fullLabel ?? datum.label}</th>
+                {series.map((item) => (
+                  <td key={item.key}>{formatValue(datum.values[item.key] ?? 0)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

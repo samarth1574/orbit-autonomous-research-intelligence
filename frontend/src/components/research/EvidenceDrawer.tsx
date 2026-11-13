@@ -1,4 +1,5 @@
 import { BookOpen, ExternalLink, Network, Quote } from "lucide-react";
+import { useRef } from "react";
 import { Link } from "react-router";
 
 import { ErrorState, LoadingState, Notice } from "@/components/states/states";
@@ -63,6 +64,10 @@ export function EvidenceDrawer({
     : undefined;
   const source = item?.source ?? citation?.source ?? null;
   const kind = source ? sourceKindInfo(source.kind) : null;
+  // The drawer is driven by the URL, not by a Radix trigger, so Radix has no
+  // trigger to refocus on close. Remember what had focus (the citation or
+  // evidence button) and return focus there.
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   return (
     <Dialog
@@ -75,6 +80,18 @@ export function EvidenceDrawer({
         side="right"
         title={citationLabel ? `Citation ${citationLabel}` : "Evidence"}
         description="Statement → citation → evidence → source"
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          returnFocus.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocus.current;
+          returnFocus.current = null;
+          if (target?.isConnected) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
       >
         <div className="space-y-5 px-5 py-5">
           {citation ? (

@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, LoadingState, Notice } from "@/components/state
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { isApiError } from "@/lib/api/errors";
+import { isNotFoundError } from "@/lib/api/errors";
 import { useClaim } from "@/lib/api/queries";
 import { formatDateTime, formatScore, humanize } from "@/lib/format";
 import { conflictTypeInfo, importanceInfo, relationInfo, resolutionInfo, verificationInfo } from "@/lib/labels";
@@ -34,7 +34,7 @@ function ClaimDetail({ taskId, claimId }: { taskId: string; claimId: string }) {
   );
   if (claim.isPending) return <LoadingState label="Loading claim" rows={6} />;
   if (claim.isError) {
-    if (isApiError(claim.error) && claim.error.status === 404) {
+    if (isNotFoundError(claim.error)) {
       return (
         <Card>
           <EmptyState title="Claim not found" description="It is not part of this research task." action={back} />
@@ -105,7 +105,7 @@ function ClaimDetail({ taskId, claimId }: { taskId: string; claimId: string }) {
         </Notice>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title="Linked evidence" description="Relation, strength and rationale for each evidence item." icon={<Quote />} />
           <CardContent>

@@ -204,6 +204,8 @@
   font-size: 0.9375rem;
   line-height: 1.7;
   color: var(--color-foreground);
+  /* Long URLs and identifiers (citations, evidence) wrap instead of widening the page on phones. */
+  overflow-wrap: anywhere;
 }
 .prose-report > * + * {
   margin-top: 0.85em;

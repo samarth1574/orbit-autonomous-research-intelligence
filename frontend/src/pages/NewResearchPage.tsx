@@ -237,7 +237,7 @@ export function NewResearchPage() {
               <summary className="cursor-pointer list-none px-4 py-2.5 text-[13px] font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                 Compare every budget <span className="text-muted-foreground">({budgetSource})</span>
               </summary>
-              <div className="overflow-x-auto px-4 pb-4">
+              <div className="relative overflow-x-auto px-4 pb-4">
                 <table className="w-full min-w-[480px] text-[13px]">
                   <caption className="sr-only">Mode budgets</caption>
                   <thead>

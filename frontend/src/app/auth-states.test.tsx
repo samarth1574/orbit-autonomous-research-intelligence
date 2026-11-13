@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { readConfig } from "@/config/env";
 import { AuthContext, type AuthContextValue } from "@/lib/auth/context";
+import { safeRedirectPath } from "@/lib/auth/redirect";
 import { ConfigErrorScreen } from "@/pages/ConfigErrorScreen";
 import { createFakeApi, renderApp } from "@/test/render";
 
@@ -57,6 +58,86 @@ describe("Development identity", () => {
       expect(api.requests.some((request) => request.headers.get("X-Dev-User") === "dev-bob")).toBe(true);
     });
     expect((await screen.findAllByText("· dev-bob")).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the selected identity across a reload of the same tab", async () => {
+    const user = userEvent.setup();
+    const first = renderApp("/history");
+    await screen.findByRole("heading", { name: "Research history" });
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "dev-bob" }));
+    expect((await screen.findAllByText("· dev-bob")).length).toBeGreaterThan(0);
+    first.unmount();
+
+    // A reload re-creates the whole app; the tab's choice survives (no silent switch back to dev-alice).
+    const api = createFakeApi();
+    renderApp("/history", api);
+    expect((await screen.findAllByText("· dev-bob")).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(api.requests.length).toBeGreaterThan(0);
+    });
+    expect(api.requests.every((request) => request.headers.get("X-Dev-User") === "dev-bob")).toBe(true);
+  });
+
+  it("signs out to the dev sign-in page, sends no identity while signed out, and signs in again", async () => {
+    const user = userEvent.setup();
+    const api = createFakeApi();
+    const { router } = renderApp("/history", api);
+    await screen.findByRole("heading", { name: "Research history" });
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in to ORBIT" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/sign-in");
+    expect(screen.queryByText("· dev-alice")).not.toBeInTheDocument();
+    const requestsWhileSignedOut = api.requests.length;
+
+    // Protected routes redirect to sign-in while signed out, keeping the path.
+    await router.navigate("/analytics");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/sign-in");
+    });
+    expect(router.state.location.search).toBe(`?redirect_url=${encodeURIComponent("/analytics")}`);
+    expect(api.requests.length).toBe(requestsWhileSignedOut);
+
+    await user.click(screen.getByRole("button", { name: /Continue as\s*dev-bob/ }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/analytics");
+    });
+    expect((await screen.findAllByText("· dev-bob")).length).toBeGreaterThan(0);
+  });
+
+  it("stays signed out after a reload of the same tab", async () => {
+    const user = userEvent.setup();
+    const first = renderApp("/history");
+    await screen.findByRole("heading", { name: "Research history" });
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await screen.findByRole("heading", { name: "Sign in to ORBIT" });
+    first.unmount();
+
+    const api = createFakeApi();
+    const { router } = renderApp("/history", api);
+    expect(await screen.findByRole("heading", { name: "Sign in to ORBIT" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/sign-in");
+    expect(api.requests).toHaveLength(0);
+  });
+});
+
+describe("Sign-in redirects", () => {
+  it.each([
+    ["/research/abc/report?citation=2", "/research/abc/report?citation=2"],
+    ["/history", "/history"],
+    [null, "/"],
+    ["", "/"],
+    ["https://evil.example", "/"],
+    ["//evil.example/path", "/"],
+    ["/\\evil.example", "/"],
+    ["javascript:alert(1)", "/"],
+    ["/sign-in", "/"],
+    ["/sign-in?redirect_url=%2Fhistory", "/"],
+  ])("safeRedirectPath(%j) is %j", (input, expected) => {
+    expect(safeRedirectPath(input)).toBe(expected);
   });
 });
 

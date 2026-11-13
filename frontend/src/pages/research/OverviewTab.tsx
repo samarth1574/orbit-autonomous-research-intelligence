@@ -21,7 +21,7 @@ export function OverviewTab() {
   const plan = task.plan;
   const completedSteps = task.steps.filter((step) => step.status === "completed").length;
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="space-y-5">
         <Card>
           <CardHeader

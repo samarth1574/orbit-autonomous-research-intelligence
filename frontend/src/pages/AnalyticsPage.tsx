@@ -62,7 +62,7 @@ export function AnalyticsPage() {
                 <StatTile label="Claims verified" value={data.totals.claims_verified} icon={BadgeCheck} />
                 <StatTile label="Conflicts detected" value={data.totals.conflicts_detected} icon={Split} />
               </div>
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                 <Card>
                   <CardHeader title="Daily activity" description="Tasks created and completed per day, as reported by the API." />
                   <CardContent>
