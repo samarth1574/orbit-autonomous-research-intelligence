@@ -1,0 +1,11 @@
+# Standalone pnpm project (not a multi-package workspace); this file only
+# carries pnpm settings.
+packages:
+  - "."
+
+# Supply-chain cooldown: only resolve releases published at least 7 days ago
+# (value in minutes). Mirrors the backend's `exclude-newer` policy.
+minimumReleaseAge: 10080
+
+# No dependency needs an install script; keep them all disabled.
+onlyBuiltDependencies: []

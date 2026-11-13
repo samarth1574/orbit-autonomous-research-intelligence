@@ -52,7 +52,12 @@ langgraph 1.2.x, langgraph-checkpoint-postgres 3.2.x, pgvector 0.5.x, PyJWT 2.15
 ([ADR 0007](decisions/0007-pdf-parsing-library.md)), python-docx 1.2.x,
 python-multipart 0.0.x.
 
-## Frontend (Phase 9; latest at baseline, not yet installed)
+## Frontend (Phase 9)
+
+Locked in `frontend/pnpm-lock.yaml` with a 7-day `minimumReleaseAge`; chosen versions
+and the TypeScript 5.9 decision are in [ADR 0009](decisions/0009-frontend-toolchain.md)
+(e.g. Vite 8.3.6, React 19.3.1, React Router 8.5.1, Tailwind 4.3.4, Zod 4.6.7,
+`@clerk/react` 6.18.6, Vitest 5.1.0, Playwright 1.65.0). Latest at baseline, for reference:
 
 | Package | Latest at baseline |
 |---|---|
