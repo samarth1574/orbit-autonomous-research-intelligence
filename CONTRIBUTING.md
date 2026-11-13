@@ -21,6 +21,9 @@ anything:
   request.
 - Use [Conventional Commits](https://www.conventionalcommits.org/):
   `feat(rag): ...`, `fix(auth): ...`, `docs: ...`, `test: ...`, `chore: ...`.
+- Commits are authored and committed as the repository owner (`samarth1574`).
+  Do not add `Co-Authored-By` trailers or tool-attribution lines to commit
+  messages or pull request descriptions.
 - Commit at every meaningful milestone. Never leave a large set of changes
   uncommitted across phases.
 - Stage explicit paths. Do not run `git add .` without first reviewing

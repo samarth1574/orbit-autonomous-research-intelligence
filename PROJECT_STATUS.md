@@ -15,10 +15,11 @@ Next: **Phase 1 — Architecture and contracts** · Not started
 | Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence |
 | Local path | `~/Orbit` |
 | Branch | `main` |
-| Initial commit | `25444b8` — `chore: initialize ORBIT repository` |
+| Initial commit | `2d02cdc` — `chore: initialize ORBIT repository` |
 | Visibility | Private (changed from public on 2026-11-13 at the owner's request) |
 | Description | Set on GitHub to the description in the brief |
-| Backed up on GitHub | Yes — `b4993f0` verified on `origin/main` (health check OK; GitHub API lists both Phase 0 commits) |
+| Backed up on GitHub | Yes — verified on `origin/main` with `scripts/repo-health-check.sh` after every push |
+| Commit identity | `samarth1574` only; no co-author or tool attribution lines |
 | Latest commit | Run `git log -1`; `scripts/repo-health-check.sh` confirms it matches GitHub |
 
 ## Completed
@@ -33,7 +34,7 @@ Next: **Phase 1 — Architecture and contracts** · Not started
 - `scripts/scan-secrets.sh` written and tested in a scratch repository: every
   planted fake secret was detected, no matched values were printed, and
   placeholders and kebab-case words were not flagged.
-- Initial commit `25444b8` created from explicitly staged paths after a clean
+- Initial commit `2d02cdc` created from explicitly staged paths after a clean
   secrets scan and `git diff --cached --check`.
 - Repository set to private and its description set, via the GitHub CLI.
 - `scripts/repo-health-check.sh` written, tested and committed.
@@ -42,6 +43,12 @@ Next: **Phase 1 — Architecture and contracts** · Not started
   `git push -u origin main` for this project (in the git-ignored
   `.claude/settings.local.json`; force pushes still need approval). Pushed and
   verified on 2026-11-13.
+- **History rewrite (2026-11-13, owner's request):** co-author trailers were
+  removed from the three Phase 0 commit messages. Only the messages changed;
+  file trees, dates, author and committer are identical. Force-pushed with
+  `--force-with-lease`. Hashes changed `25444b8 → 2d02cdc`,
+  `b4993f0 → 5dc8df6`, `4297e68 → 2c75484`. A clone made before the rewrite
+  must be re-cloned or reset to `origin/main`.
 
 ## In progress
 
@@ -56,6 +63,9 @@ Next: **Phase 1 — Architecture and contracts** · Not started
   (uncommitted file, wrong remote, planted secret, bad argument).
 - 2026-11-13 — `scripts/repo-health-check.sh` (online, after the push): OK,
   all 8 checks pass; local `HEAD` matches `origin/main`.
+- 2026-11-13 — after the history rewrite: health check OK; GitHub API shows
+  every commit authored and committed by `samarth1574`, no attribution lines,
+  and `samarth1574` as the only contributor.
 
 ## Environment (inspected 2026-11-13)
 

@@ -71,7 +71,7 @@ Acceptance criteria:
 - [x] Original brief preserved in `docs/project-brief.md` for context recovery
 - [x] Secrets scanner written and tested against planted fake secrets
 - [x] Secrets scan clean before the first push
-- [x] Initial commit `chore: initialize ORBIT repository` created (`25444b8`)
+- [x] Initial commit `chore: initialize ORBIT repository` created (`2d02cdc`)
 - [x] Initial commit pushed and visible on the remote
 - [x] Repository description set on GitHub
 - [x] Repository visibility: private during development (owner decision, 2026-11-13)
