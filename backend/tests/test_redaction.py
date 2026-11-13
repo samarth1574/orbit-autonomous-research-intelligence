@@ -126,3 +126,9 @@ def test_report_redaction_keeps_contact_details_in_research_text() -> None:
     # PII masking is for diagnostics only; reports may legitimately cite contacts.
     text = "Contact the statistics office at data@stats.example.gov for the series."
     assert redact(text) == text
+
+
+def test_json_quoted_sensitive_keys_are_redacted() -> None:
+    value = "q" * 20
+    assert redact('{"password": "' + value + '"}') == '{"password": "' + REDACTED + '"}'
+    assert redact("{'api_key': '" + value + "'}") == "{'api_key': '" + REDACTED + "'}"

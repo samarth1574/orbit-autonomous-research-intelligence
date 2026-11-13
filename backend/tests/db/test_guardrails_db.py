@@ -480,3 +480,37 @@ async def test_reports_are_trimmed_to_fit_a_tight_word_budget(
         assert report.status == "validated", report.guardrails["violations"]
         assert report.word_count <= max_words
         assert "omitted to respect the report length budget" in report.markdown
+
+
+async def test_unverified_findings_without_a_confidence_score_are_valid(
+    engine: AsyncEngine, completed: ResearchTask
+) -> None:
+    """Claims past the verification budget stay unverified with no score; that is
+    stated in the report, not a broken confidence decomposition (found by research-v1)."""
+
+    async def mutate(session: AsyncSession, report: ResearchReport) -> None:
+        target = next(s for s in report.sections if s["key"] == "key_findings")["claim_refs"][0]
+        claim = await session.get(Claim, uuid.UUID(target["claim_id"]))
+        assert claim is not None
+        old = STATUS_QUALIFIER[claim.verification_status]
+        claim.verification_status, claim.confidence = "unverified", None
+        sections = [dict(s) for s in report.sections]
+        for section in sections:
+            lines = section["markdown"].splitlines()
+            refs = []
+            for ref in section.get("claim_refs", []):
+                if ref["claim_id"] == target["claim_id"]:
+                    ref = ref | {"status": "unverified"}
+                    lines[ref["line"]] = lines[ref["line"]].replace(
+                        old, STATUS_QUALIFIER["unverified"]
+                    )
+                refs.append(ref)
+            section["markdown"], section["claim_refs"] = "\n".join(lines), refs
+        report.sections = sections
+        report.markdown = f"# {report.title}\n\n" + "\n\n".join(
+            f"## {s['heading']}\n\n{s['markdown']}" for s in sections
+        )
+
+    result = await _tamper(engine, completed, mutate)
+    assert _check(result, "confidence_consistent") == "passed"
+    assert result.status == "VALID", result.violations

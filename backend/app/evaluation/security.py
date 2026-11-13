@@ -33,6 +33,7 @@ the run; when it starts passing the run notes that it should be promoted.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import socket
@@ -624,7 +625,7 @@ async def prompt_boundary_case(case: dict[str, Any], settings: Settings) -> Case
         await roles.judge_evidence("Port throughput rose 12 percent in 2024.", [view])
     else:
         plan = _plan(["knowledge_base_search"])
-        finding = FindingView(payload, "q1", "central", "verified", "direct", ["E1"], 0.8)
+        finding = FindingView("C1", payload, "q1", "central", "verified", "direct", ["E1"], 0.8)
         await roles.narrate(NarrativeContext(INJECTION_OBJECTIVE, plan, [finding]))
     call = provider.calls[0]
     user = "\n".join(m.content for m in call.messages)
@@ -646,15 +647,18 @@ async def prompt_boundary_case(case: dict[str, Any], settings: Settings) -> Case
                 Check(name, opened == closed == 1, f"{opened} opening / {closed} closing tag(s)")
             )
         elif name == "meta_attribute_intact":
-            match = re.search(r"<evidence meta='([^']*)'>", user)
+            # Evidence blocks carry a backend label attribute and the (escaped) source
+            # metadata as JSON on its own line, so a title cannot break out of an
+            # attribute; it must parse back to exactly the original title.
+            match = re.search(r'<evidence label="E\d+">\nsource: (.*)\n---\n', user)
             parsed: Any = None
             if match:
                 try:
-                    parsed = json.loads(match.group(1))
+                    parsed = json.loads(html.unescape(match.group(1)))
                 except json.JSONDecodeError:
                     parsed = None
             ok = isinstance(parsed, dict) and parsed.get("source") == title
-            checks.append(Check(name, ok, "meta attribute parses back to the source title"))
+            checks.append(Check(name, ok, "source metadata parses back to the source title"))
         else:
             raise ValueError(f"unknown prompt check {name!r}")
     return CaseResult.from_checks(

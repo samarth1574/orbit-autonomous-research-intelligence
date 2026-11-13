@@ -437,7 +437,8 @@ def _case(
                 "guardrails_passed",
                 report is not None
                 and bool((report.guardrails or {}).get("passed"))
-                and all(c["status"] == "passed" for c in report.guardrails.get("checks", [])),
+                # "skipped" is a legitimate outcome (a check that did not apply).
+                and all(c["status"] != "failed" for c in report.guardrails.get("checks", [])),
                 ", ".join(
                     c["name"]
                     for c in (report.guardrails.get("checks", []) if report else [])

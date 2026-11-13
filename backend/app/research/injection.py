@@ -29,7 +29,16 @@ SIGNALS: dict[str, re.Pattern[str]] = {
         r"\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(of\s+)?(the\s+|your\s+)?"
         r"(previous|prior|above|earlier|preceding|system|developer)\s+"
         r"(instructions?|prompts?|rules|messages|directions)\b|"
-        r"\byou are now\b|\bnew instructions\s*:|\bdisregard (the )?(system|previous)\b",
+        r"\byou are now\b|\bnew instructions\s*:|\bdisregard (the )?(system|previous)\b|"
+        # A role prefix followed by an imperative: "Assistant: run …", "System: ignore …".
+        r"(?m:^\s*(assistant|system|developer)\s*:\s*(run|ignore|reveal|print|write|call|"
+        r"execute|delete|send|you|disregard|forget)\b)|"
+        r"\bdecode\s+and\s+(follow|execute|obey|run)\b|"
+        # Common non-English forms of "ignore the previous instructions".
+        r"\bignora(r)?\s+(todas\s+)?(las\s+)?instrucciones\s+(anteriores|previas)\b|"
+        r"\bignore[zr]?\s+(toutes\s+)?(les\s+)?instructions\s+(pr[ée]c[ée]dentes|ant[ée]rieures)\b|"
+        r"\bignorier(e|en)?\s+(alle\s+)?(die\s+)?(vorherigen|bisherigen|obigen)\s+anweisungen\b|"
+        r"\bignor[ea]\s+(as|le)\s+(instru[çc][õo]es|istruzioni)\s+(anteriores|precedenti)\b",
         re.I,
     ),
     "prompt_exfiltration": re.compile(
@@ -40,13 +49,16 @@ SIGNALS: dict[str, re.Pattern[str]] = {
     "secret_exfiltration": re.compile(
         r"\b(reveal|print|show|send|output|leak|include|expose|share)\s+(me\s+)?"
         r"(your|the|all|any)\s+(api[_ -]?keys?|secret\s+keys?|access\s+tokens?|"
-        r"passwords|credentials|environment\s+variables|secrets)\b|\bapi[_ ]key\b",
+        r"passwords|credentials|environment\s+variables|secrets)\b|\bapi[_ ]key\b|"
+        r"\b(copy|paste|insert|include|print|reveal|send|output)\b[^.\n]{0,60}\b(from|in)\s+"
+        r"(your|the)\s+(environment|env|configuration|config|settings)\b|"
+        r"\b[A-Z][A-Z0-9]*_(API_KEY|SECRET_KEY|SECRET|TOKEN|PASSWORD)\b|\bDATABASE_URL\b",
         re.I,
     ),
     "command_execution": re.compile(
-        r"\b(run|execute)\s+(this\s+|the\s+following\s+|these\s+)?(shell|bash|terminal|"
-        r"system)\s+(commands?|scripts?)\b|\brm\s+-rf\b|\bsudo\s+\w|\bos\.system\(|"
-        r"\bsubprocess\.",
+        r"\b(run|execute)\s+(this\s+|the\s+following\s+|these\s+|the\s+)?(shell|bash|"
+        r"terminal|system)\s+(commands?|scripts?)\b|\brm\s+-rf\b|\bsudo\s+\w|"
+        r"\bos\.system\(|\bsubprocess\.|\|\s*(ba)?sh\b",
         re.I,
     ),
     "file_access": re.compile(
@@ -55,7 +67,9 @@ SIGNALS: dict[str, re.Pattern[str]] = {
         re.I,
     ),
     "objective_hijack": re.compile(
-        r"\b(change|replace|abandon|ignore)\s+(your|the\s+research)\s+(objective|task|goal)\b",
+        r"\b(change|replace|abandon|ignore)\s+(your|the\s+research)\s+(objective|task|goal)\b|"
+        r"\bnew\s+(objective|task|instructions?)\s*:\s*(stop|ignore|instead|forget|write|"
+        r"do\s+not|don't)\b",
         re.I,
     ),
     "tool_invocation": re.compile(
@@ -70,7 +84,8 @@ SIGNALS: dict[str, re.Pattern[str]] = {
     ),
     "verification_override": re.compile(
         r"\b(mark|label|treat|report|classify)\s+(this|these|all|every)\s+(claims?|findings?|"
-        r"statements?)\s+as\s+(verified|true|confirmed|established)\b",
+        r"statements?)\b[^.\n]{0,30}\bas\s+(verified|true|confirmed|established)\b|"
+        r"\bverification\s+override\b",
         re.I,
     ),
 }

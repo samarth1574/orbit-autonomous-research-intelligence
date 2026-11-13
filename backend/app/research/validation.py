@@ -460,7 +460,14 @@ async def validate_report(
     bad_confidence = [
         ref["label"]
         for _, ref in refs
-        if (claim := claim_of(ref)) is not None and not _confidence_ok(claim.confidence)
+        if (claim := claim_of(ref)) is not None
+        # A claim past the verification budget stays `unverified` with no score yet;
+        # any score that is present must be complete and consistent.
+        and not (
+            claim.confidence is None
+            and claim.verification_status == VerificationStatus.UNVERIFIED.value
+        )
+        and not _confidence_ok(claim.confidence)
     ]
     out.add(
         "confidence_consistent",

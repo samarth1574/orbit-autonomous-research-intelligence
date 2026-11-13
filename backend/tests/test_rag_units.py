@@ -107,6 +107,20 @@ def test_markdown_sections_and_inline_markup() -> None:
     ]
 
 
+def test_markdown_emphasis_is_stripped_but_snake_case_survives() -> None:
+    doc = (
+        "# Notes\n\nSet _max_report_words_ and **LLM_API_KEY**; "
+        "see `DATABASE_URL` and __bold__ text.\n"
+    )
+    text = " ".join(b.text for b in parse_document(MARKDOWN, doc.encode()).blocks)
+    assert "max_report_words" in text
+    assert "LLM_API_KEY" in text
+    assert "DATABASE_URL" in text
+    assert "_max_report_words_" not in text  # the emphasis markers themselves are removed
+    assert "**" not in text
+    assert "__bold__" not in text
+
+
 def test_empty_documents_are_rejected() -> None:
     with pytest.raises(ParseError) as excinfo:
         parse_document(TEXT, b"   \n\n  ")

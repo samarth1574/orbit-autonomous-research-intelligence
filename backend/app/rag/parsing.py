@@ -131,11 +131,15 @@ def _heading_level(style_name: str | None) -> int | None:
 
 _ATX_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-_EMPHASIS = re.compile(r"(\*\*|__|\*|_|`)(\S(?:.*?\S)?)\1")
+_EMPHASIS = re.compile(r"(\*\*|\*|`)(\S(?:.*?\S)?)\1")
+# Underscore emphasis only at word boundaries, so snake_case identifiers such as
+# LLM_API_KEY or max_report_words survive parsing intact.
+_UNDERSCORE_EMPHASIS = re.compile(r"(?<!\w)(__|_)(\S(?:.*?\S)?)\1(?!\w)")
 
 
 def _strip_inline_markdown(text: str) -> str:
-    return _EMPHASIS.sub(r"\2", _LINK.sub(r"\1", text))
+    text = _LINK.sub(r"\1", text)
+    return _UNDERSCORE_EMPHASIS.sub(r"\2", _EMPHASIS.sub(r"\2", text))
 
 
 def _parse_markdown(text: str) -> ParsedDocument:

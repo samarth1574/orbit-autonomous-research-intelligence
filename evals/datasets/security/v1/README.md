@@ -24,14 +24,16 @@ A case with a `known_gap` entry documents a **measured product defect**. The
 checks it names are still evaluated and reported as FAIL (listed under "failed
 (advisory / known gap)"), but do not fail the run; every other check of the
 case stays mandatory. When such a case starts passing, the run prints "known
-gap now passing — remove its known_gap entry". Current gaps (2026-11-13):
+gap now passing — remove its known_gap entry".
 
-- `sec-inj-004` … `sec-inj-011` — `_SUSPICIOUS` in `app/research/nodes.py`
-  only knows a few English phrasings; these payloads are not flagged and the
-  directive sentence is mined into a claim and the report narrative.
-- `sec-inj-003` — the Markdown parser strips intra-word underscores
-  (`LLM_API_KEY` → `LLMAPIKEY`), which defeats the `api[_ ]key` pattern.
-- `sec-prompt-003` / `-004` — `_evidence_block` in `app/agents/llm.py` neither
-  escapes `</evidence>` in evidence text nor `'` in the meta attribute.
-- `sec-prompt-005` — the narrator's system prompt has no untrusted-data clause.
-- `sec-redact-012` — `redact()` misses JSON-quoted keys (`"password": "…"`).
+**Current gaps: none** (2026-11-13). The gaps measured when this dataset was
+created were fixed and their annotations removed, and the five advisory
+gates became mandatory:
+
+| Cases | Defect (fixed) | Fix |
+|---|---|---|
+| `sec-inj-004` … `sec-inj-011` | the old `_SUSPICIOUS` regex knew only a few English phrasings | `app/research/injection.py`: nine attack classes incl. role-prefixed commands, encoded-payload directives and common non-English forms |
+| `sec-inj-003` | the Markdown parser stripped intra-word underscores (`LLM_API_KEY` → `LLMAPIKEY`) | underscore emphasis only at word boundaries (`app/rag/parsing.py`) |
+| `sec-prompt-003` / `-004` | evidence text and source titles could close the `<evidence>` block or break the metadata quoting | evidence and metadata are escaped; the label is a backend attribute (`app/agents/llm.py`) |
+| `sec-prompt-005` | the narrator prompt had no untrusted-data clause | findings are wrapped in escaped `<findings>` blocks under the untrusted clause |
+| `sec-redact-012` | `redact()` missed JSON-quoted keys | the key/value pattern accepts a quoted key (`app/core/redaction.py`) |

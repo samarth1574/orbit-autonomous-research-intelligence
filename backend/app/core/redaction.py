@@ -45,9 +45,10 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"(?i)\b(?P<key>[a-z0-9_.-]*(?:pass(?:word)?|secret|token|api[_-]?key)[a-z0-9_.-]*)"
-            r"(?P<sep>\s*[=:]\s*)(?P<quote>['\"]?)(?P<value>[^\s'\",;&]+)"
+            # optional closing quote of a JSON/YAML key: "password": "..."
+            r"(?P<keyquote>['\"]?)(?P<sep>\s*[=:]\s*)(?P<quote>['\"]?)(?P<value>[^\s'\",;&]+)"
         ),
-        r"\g<key>\g<sep>\g<quote>" + REDACTED,
+        r"\g<key>\g<keyquote>\g<sep>\g<quote>" + REDACTED,
     ),
 )
 

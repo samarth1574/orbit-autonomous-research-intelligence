@@ -189,7 +189,13 @@ class Retriever:
         stmt = self._scoped(
             select(DocumentChunk.id, rank.label("rank")), scope, document_ids
         ).where(DocumentChunk.tsv.op("@@")(tsquery))
-        rows = await session.execute(stmt.order_by(rank.desc(), DocumentChunk.id).limit(limit))
+        # Ties are broken by content, not by the random chunk UUID, so the same
+        # corpus ranks the same way after every fresh ingest.
+        rows = await session.execute(
+            stmt.order_by(rank.desc(), DocumentChunk.content_hash, DocumentChunk.chunk_index).limit(
+                limit
+            )
+        )
         return [(row[0], float(row[1])) for row in rows]
 
     async def _tune_hnsw(self, session: AsyncSession) -> None:
