@@ -71,8 +71,12 @@ scan_rule "slack-token"       "${b}xox[abposr]-[A-Za-z0-9-]{10,}"
 scan_rule "google-api-key"    "${b}AIza[0-9A-Za-z_-]{35}"
 scan_rule "nvidia-api-key"    "${b}nvapi-[A-Za-z0-9_-]{20,}"
 scan_rule "jwt"               "${b}eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
-# scheme://user:password@host — documented placeholders are allowed.
-scan_rule "credential-in-url" '[a-z][a-z0-9+.-]*://[^/:@[:space:]]+:[^/@[:space:]]+@' 'CHANGE_ME|\$\{|<password>'
+# scheme://user:password@host — documented placeholders are allowed:
+# CHANGE_ME, ${VAR}, <password>, the literal word "password", and redaction
+# markers ([REDACTED] / {REDACTED}) used in redaction tests.
+# The user part may be empty (e.g. redis://:password@host).
+scan_rule "credential-in-url" '[a-z][a-z0-9+.-]*://[^/:@[:space:]]*:[^/@[:space:]]+@' \
+  'CHANGE_ME|\$\{|<password>|:password@|\[REDACTED\]@|\{REDACTED\}@'
 
 scanned="$(list_files | tr -cd '\0' | wc -c | tr -d ' ')"
 if (( findings > 0 )); then

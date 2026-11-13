@@ -114,11 +114,11 @@ pytest suite, backend CI workflow.
 
 Acceptance criteria:
 
-- [ ] `pytest` passes without Docker or network access
-- [ ] Lint and type check pass with no suppressions added to silence real errors
-- [ ] Production settings refuse to start when required configuration is missing or dev auth is enabled
-- [ ] Error responses never include stack traces, secrets, database URLs or filesystem paths
-- [ ] Readiness reports dependency state without leaking connection details
+- [x] `pytest` passes without Docker or network access (51 tests)
+- [x] Lint and type check (mypy strict) pass with no suppressions added to silence real errors
+- [x] Production settings refuse to start when required configuration is missing or dev auth is enabled
+- [x] Error responses never include stack traces, secrets, database URLs or filesystem paths
+- [x] Readiness reports dependency state without leaking connection details
 - [ ] CI runs backend lint, type check and tests and fails on any failure
 
 ## Phase 3 — Database and identity

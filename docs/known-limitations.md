@@ -1,6 +1,6 @@
 # ORBIT — Known Limitations
 
-_Last updated: 2026-11-13 (Phase 1)._ Update this file at the end of every
+_Last updated: 2026-11-13 (Phase 2)._ Update this file at the end of every
 phase. Nothing is hidden here: if a behaviour is not tested, it is listed
 under "Unverified behaviour".
 
@@ -32,11 +32,20 @@ under "Unverified behaviour".
 - **User content leaves the system** when a live model provider is
   configured: objectives, evidence and document chunks are sent to it.
 - **PDF export** is out of scope unless a reliable implementation is proven.
+- **Test client deprecation warning.** Starlette warns that `httpx` with its
+  TestClient is deprecated in favour of `httpx2`; the replacement will be
+  evaluated before it is adopted (dev-only dependency).
+- **CI actions are pinned to release tags**, not commit SHAs; SHA pinning is
+  part of the Phase 11 supply-chain hardening.
 
 ## Unverified behaviour
 
-Nothing is implemented yet, so every behaviour in the design documents is
-unverified. Entries move out of this list only when a test proves them.
+Only the Phase 2 backend foundation is implemented: settings validation and
+production refusals, JSON logging with redaction, the error envelope, request
+IDs, `/api/health` and `/api/ready`, all covered by tests. Readiness has been
+tested against an *unreachable* database only; a check against a live
+PostgreSQL waits for Docker (Phase 3). Everything else in the design documents
+is unverified. Entries move out of this list only when a test proves them.
 
 | Behaviour | Planned proof | Phase |
 |---|---|---|

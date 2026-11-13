@@ -54,16 +54,31 @@ _Last updated: 2026-11-13_
   names and numbers, not a line-by-line review of every document.
 - Dependency baseline checked against PyPI, npm, GitHub and nodejs.org.
 
+**Phase 2 (code complete; waiting on the first CI run)**
+
+- `backend/`: uv project with `uv.lock` (46 packages, 7-day supply-chain
+  cooldown), FastAPI app factory, typed settings with production refusals,
+  JSON logging with redaction, consistent error envelope, request IDs,
+  `/api/health`, `/api/ready`, async SQLAlchemy engine/session lifecycle,
+  Alembic (async env, offline mode), backend README.
+- `.github/workflows/ci.yml`: secrets scan + backend lint, format, mypy strict
+  and tests.
+- Fixed while testing: the secrets scan and the log redactor both missed
+  credentials in URLs with an empty user (e.g. `redis://:<password>@host`); both
+  now catch it, with tests. Documented placeholders (`[REDACTED]`,
+  `{REDACTED}`) are allowlisted narrowly.
+
 ## In progress
 
-- Phase 2 — backend foundation (FastAPI app, settings, logging, errors,
-  health/readiness, database session lifecycle, Alembic, tests, CI).
+- Confirm the first CI run on GitHub is green, then mark Phase 2 done.
 
 ## Last successful test run
 
 - 2026-11-13 — `scripts/repo-health-check.sh`: OK.
-- 2026-11-13 — backend: 49 tests pass; ruff, ruff format and mypy (strict)
-  clean.
+- 2026-11-13 — `scripts/scan-secrets.sh`: clean; re-tested against planted
+  credentials (both caught) and placeholders (allowed).
+- 2026-11-13 — backend: 51 tests pass; ruff, ruff format and mypy (strict)
+  clean. Not yet run against a live PostgreSQL (needs Docker).
 
 ## Environment (inspected 2026-11-13)
 
@@ -100,5 +115,8 @@ _Last updated: 2026-11-13_
 
 ## Next exact action
 
-Finish Phase 2: backend README, CI workflow, `.env.example` additions, then
-commit, push and confirm CI is green.
+1. Confirm CI is green and mark Phase 2 `Done`.
+2. Phase 3 needs Docker (PostgreSQL + pgvector) and a Clerk development
+   instance. Without them, the next phase that can proceed is Phase 5 (the
+   model provider layer, using the deterministic provider and mocked HTTP),
+   run ahead of order only with the owner's agreement.
