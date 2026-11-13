@@ -17,7 +17,7 @@ running something, not by the existence of files.
 |---|---|---|---|
 | 0 | GitHub and local foundation | Done | — |
 | 1 | Architecture and contracts | Done | 0 |
-| 2 | Backend foundation | In progress | 1 |
+| 2 | Backend foundation | Done | 1 |
 | 3 | Database and identity | Not started | 2 · Docker · Clerk dev keys |
 | 4 | Document ingestion and RAG | Not started | 3 |
 | 5 | AI model/provider layer | Not started | 2 (embedding interface shared with 4) |
@@ -104,7 +104,7 @@ Acceptance criteria:
 
 ## Phase 2 — Backend foundation
 
-**Status:** In progress · **Depends on:** Phase 1
+**Status:** Done (2026-11-13) · **Depends on:** Phase 1
 
 Deliverables: `backend/` package with lockfile, FastAPI app factory, typed
 settings with environment validation, structured logging with redaction,
@@ -119,7 +119,7 @@ Acceptance criteria:
 - [x] Production settings refuse to start when required configuration is missing or dev auth is enabled
 - [x] Error responses never include stack traces, secrets, database URLs or filesystem paths
 - [x] Readiness reports dependency state without leaking connection details
-- [ ] CI runs backend lint, type check and tests and fails on any failure
+- [x] CI runs backend lint, type check and tests and fails on any failure (first run green)
 
 ## Phase 3 — Database and identity
 

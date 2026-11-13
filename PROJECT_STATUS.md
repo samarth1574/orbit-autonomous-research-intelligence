@@ -8,7 +8,7 @@ _Last updated: 2026-11-13_
 |---|---|
 | 0 — GitHub and local foundation | Done (verified 2026-11-13) |
 | 1 — Architecture and contracts | Done (2026-11-13) |
-| 2 — Backend foundation | **In progress** |
+| 2 — Backend foundation | Done (CI green, 2026-11-13) |
 | 3 onward | Not started; Phase 3 is blocked on Docker (see Blockers) |
 
 ## Repository
@@ -54,7 +54,7 @@ _Last updated: 2026-11-13_
   names and numbers, not a line-by-line review of every document.
 - Dependency baseline checked against PyPI, npm, GitHub and nodejs.org.
 
-**Phase 2 (code complete; waiting on the first CI run)**
+**Phase 2**
 
 - `backend/`: uv project with `uv.lock` (46 packages, 7-day supply-chain
   cooldown), FastAPI app factory, typed settings with production refusals,
@@ -70,7 +70,7 @@ _Last updated: 2026-11-13_
 
 ## In progress
 
-- Confirm the first CI run on GitHub is green, then mark Phase 2 done.
+- Nothing. Phase 3 is blocked on Docker and Clerk keys.
 
 ## Last successful test run
 
@@ -79,6 +79,8 @@ _Last updated: 2026-11-13_
   credentials (both caught) and placeholders (allowed).
 - 2026-11-13 — backend: 51 tests pass; ruff, ruff format and mypy (strict)
   clean. Not yet run against a live PostgreSQL (needs Docker).
+- 2026-11-13 — GitHub Actions CI on `6226793`: success (repository checks
+  and backend lint, format, mypy strict, tests).
 
 ## Environment (inspected 2026-11-13)
 
@@ -115,8 +117,7 @@ _Last updated: 2026-11-13_
 
 ## Next exact action
 
-1. Confirm CI is green and mark Phase 2 `Done`.
-2. Phase 3 needs Docker (PostgreSQL + pgvector) and a Clerk development
+1. Phase 3 needs Docker (PostgreSQL + pgvector) and a Clerk development
    instance. Without them, the next phase that can proceed is Phase 5 (the
    model provider layer, using the deterministic provider and mocked HTTP),
    run ahead of order only with the owner's agreement.
