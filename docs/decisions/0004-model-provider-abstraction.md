@@ -71,3 +71,30 @@ Negative:
 - **LiteLLM proxy or library:** convenient routing, but adds a dependency
   whose feature mapping we would still need to verify per provider; our
   interface is small enough to own.
+
+## Implementation notes (Phase 5, 2026-11-13)
+
+- **Code:** `backend/app/providers/` — `base.py` (contracts), `registry.py`
+  (factories, per-role model resolution), `anthropic_provider.py`,
+  `openai_provider.py` (OpenAI and OpenAI-compatible), `embeddings.py`,
+  `rerankers.py`, `retry.py`, `structured.py` (shared validate → one repair →
+  `StructuredOutputError` loop), `scripted.py` (test double).
+- **Structured output:** Anthropic uses JSON-schema output
+  (`output_config.format`); OpenAI uses strict JSON-schema response format;
+  OpenAI-compatible endpoints fall back to schema-in-prompt + validation unless
+  `supports_json_schema` is verified. All paths validate with pydantic and make
+  at most one repair attempt.
+- **Retries:** our policy only (SDK retries disabled): exponential backoff
+  with full jitter, `LLM_MAX_RETRIES`, retryable errors only. Error messages
+  carry provider, status and request id — never keys or response bodies.
+- **Defaults:** Anthropic roles default to `claude-opus-5-5` (overridable per
+  role); the deterministic mode remains the default `LLM_PROVIDER`. The
+  default model is a starting point, not a benchmark result — the Phase 11
+  live evaluation compares candidates on structure, grounding, latency and cost.
+- **Embeddings:** deterministic feature hashing (BLAKE2b, stable across
+  processes), local fastembed (`BAAI/bge-small-en-v1.5`, 384 dims), OpenAI /
+  compatible (`dimensions` passed through). **Rerankers:** BM25 (deterministic)
+  and a local MiniLM cross-encoder.
+- **Live tests** use dedicated `ORBIT_LIVE_*` variables so an exported
+  provider key never triggers billed calls by accident; without them they are
+  reported SKIPPED.

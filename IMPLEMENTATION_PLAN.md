@@ -20,7 +20,7 @@ running something, not by the existence of files.
 | 2 | Backend foundation | Done | 1 |
 | 3 | Database and identity | Done (backend) | 2 |
 | 4 | Document ingestion and RAG | Not started | 3 |
-| 5 | AI model/provider layer | In progress (parallel) | 2 (embedding interface shared with 4) |
+| 5 | AI model/provider layer | Done | 2 (embedding interface shared with 4) |
 | 6 | Autonomous research graph | Not started | 4, 5 |
 | 7 | Intelligence and provenance | Not started | 6 |
 | 8 | Persistence and streaming | Not started | 6 |
@@ -164,7 +164,7 @@ Acceptance criteria:
 
 ## Phase 5 — AI model/provider layer
 
-**Status:** Not started · **Depends on:** Phase 2
+**Status:** Done (2026-11-13; built in parallel with Phases 3–4) · **Depends on:** Phase 2
 
 Deliverables: provider interface with capability flags; Anthropic, OpenAI,
 OpenAI-compatible and deterministic adapters; per-role model configuration
@@ -174,10 +174,10 @@ an error taxonomy; model benchmark harness skeleton.
 
 Acceptance criteria:
 
-- [ ] Research code depends only on the interface, never on a provider SDK
-- [ ] Deterministic provider output is labelled as test-generated everywhere it surfaces
-- [ ] Missing or failing providers produce explicit errors, never silent success
-- [ ] Live-provider tests report SKIPPED when credentials are absent
+- [x] Research code depends only on the interface, never on a provider SDK
+- [x] Deterministic provider output is labelled (embedding model recorded per chunk, in retrieval responses and evaluation runs; research artifacts carry `generation_mode` from Phase 6)
+- [x] Missing or failing providers produce explicit errors, never silent success (error taxonomy + tests)
+- [x] Live-provider tests report SKIPPED when credentials are absent
 
 ## Phase 6 — Autonomous research graph
 

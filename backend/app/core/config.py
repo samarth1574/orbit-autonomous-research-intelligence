@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     planner_model: str | None = None
     synthesis_model: str | None = None
     verification_model: str | None = None
-    llm_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    llm_timeout_seconds: float = Field(default=180.0, gt=0, le=900)
     llm_max_retries: int = Field(default=3, ge=0, le=8)
 
     embedding_provider: EmbeddingProviderKind = EmbeddingProviderKind.DETERMINISTIC
@@ -228,8 +228,9 @@ def ensure_safe_configuration(settings: Settings) -> None:
         problems.append("CHUNK_OVERLAP_WORDS must be smaller than CHUNK_SIZE_WORDS")
 
     live_llm = settings.llm_provider is not LLMProviderKind.DETERMINISTIC
-    if live_llm and not (settings.llm_model or _all_role_models(settings)):
-        problems.append("LLM_MODEL (or every per-role model) is required for a live LLM provider")
+    needs_model = live_llm and settings.llm_provider is not LLMProviderKind.ANTHROPIC
+    if needs_model and not (settings.llm_model or _all_role_models(settings)):
+        problems.append("LLM_MODEL (or every per-role model) is required for this LLM provider")
     if settings.llm_provider is LLMProviderKind.OPENAI_COMPATIBLE and not settings.llm_base_url:
         problems.append("LLM_BASE_URL is required when LLM_PROVIDER=openai_compatible")
     if (
