@@ -51,6 +51,40 @@ export type Me = z.infer<typeof meSchema>;
 
 export const healthSchema = z.object({ status: z.string(), service: z.string(), version: z.string() });
 
+/** `GET /api/system/status`: component states and counts only (no hosts, URLs or keys). */
+export const systemStatusSchema = z.object({
+  version: z.string(),
+  environment: z.string(),
+  auth_mode: z.enum(["clerk", "dev", "clerk+dev"]),
+  workspace_id: id,
+  database: z.enum(["ok", "unavailable"]),
+  persistence: z.object({
+    engine: z.string(),
+    vector_extension: z.enum(["ok", "missing", "unavailable"]),
+    checkpoints: z.enum(["ok", "missing", "unavailable"]),
+  }),
+  worker: z.object({
+    status: z.enum(["online", "stale", "offline", "unavailable"]),
+    workers: count,
+    last_seen_seconds: z.number().nullable(),
+    queued_jobs: count,
+    running_jobs: count,
+    oldest_queued_seconds: z.number().nullable(),
+  }),
+  research: z.object({
+    generation_mode: generationModeSchema,
+    llm_provider: z.string(),
+    embedding_provider: z.string(),
+    embedding_model: nullableString,
+    embedding_dimensions: count,
+    reranker: z.string(),
+    web_search: z.enum(["configured", "not_configured"]),
+    academic_search: z.boolean(),
+  }),
+  guardrails: z.object({ validator_version: z.string(), prompt_version: z.string(), exports_require_validation: z.boolean() }),
+});
+export type SystemStatus = z.infer<typeof systemStatusSchema>;
+
 /** `GET /api/research/modes`: the budgets this deployment enforces per mode. */
 export const modeListSchema = z.object({
   items: z.array(z.object({ mode: researchModeSchema, budgets: z.record(z.string(), z.unknown()) })),
@@ -81,6 +115,8 @@ export const taskSummarySchema = z.object({
   objective: z.string(),
   mode: researchModeSchema,
   status: taskStatusSchema,
+  /** Graph phase while running (planning … finalizing); null otherwise. */
+  phase: nullableString,
   generation_mode: generationModeSchema,
   stop_reason: nullableString,
   counts: taskCountsSchema,

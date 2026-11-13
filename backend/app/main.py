@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import auth, documents, health, research
+from app.api import auth, documents, health, research, system
 from app.auth.clerk import ClerkVerifier, JWKSCache
 from app.auth.dev import DEV_USER_HEADER
 from app.core.config import ConfigurationError, Settings, ensure_safe_configuration, get_settings
@@ -114,6 +114,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(documents.router)
     app.include_router(research.router)
+    app.include_router(system.router)
     return app
 
 

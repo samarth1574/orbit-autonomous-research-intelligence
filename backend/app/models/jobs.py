@@ -7,7 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, func, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -100,3 +100,19 @@ class EvaluationRun(Base):
     provider: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     completed_at: Mapped[datetime | None]
+
+
+class WorkerHeartbeat(Base):
+    """One row per live worker process, refreshed every few seconds.
+
+    System table, not workspace-scoped: the API only exposes aggregates (how many
+    workers were seen recently and how long ago), never worker IDs or hostnames."""
+
+    __tablename__ = "worker_heartbeats"
+
+    worker_id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    current_job_kind: Mapped[str | None] = mapped_column(String(50))
+    jobs_processed: Mapped[int] = mapped_column(Integer, server_default="0")
+    app_version: Mapped[str] = mapped_column(String(50))

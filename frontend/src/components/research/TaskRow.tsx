@@ -18,7 +18,7 @@ export function TaskRow({ task }: { task: TaskSummary }) {
         <p className="truncate text-sm font-medium text-foreground">{title}</p>
         {task.title ? <p className="line-clamp-1 text-[13px] text-muted-foreground">{task.objective}</p> : null}
         <div className="flex flex-wrap items-center gap-1.5">
-          <TaskStatusBadge status={task.status} />
+          <TaskStatusBadge status={task.status} phase={task.phase} />
           <ModeBadge mode={task.mode} />
           <GenerationModeBadge mode={task.generation_mode} />
           {task.stop_reason && task.status !== "running" ? (

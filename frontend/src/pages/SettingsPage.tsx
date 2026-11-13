@@ -1,6 +1,7 @@
 import { Activity, FingerprintPattern, Palette, Server, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SystemStatusCard } from "@/components/settings/SystemStatusCard";
 import { ErrorState, LoadingState } from "@/components/states/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -269,6 +270,7 @@ export function SettingsPage() {
           <HealthCard />
           <AppearanceCard />
         </div>
+        <SystemStatusCard />
       </div>
     </div>
   );

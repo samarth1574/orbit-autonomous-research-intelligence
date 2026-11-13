@@ -171,7 +171,7 @@ function WorkspaceHeader({ task, stream }: { task: TaskDetail; stream: Workspace
               ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <TaskStatusBadge status={task.status} />
+              <TaskStatusBadge status={task.status} phase={task.phase} />
               <ModeBadge mode={task.mode} />
               <GenerationModeBadge mode={task.generation_mode} showLive />
               <StreamIndicator state={stream.state} onRetry={stream.retry} />

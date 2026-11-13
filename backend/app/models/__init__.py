@@ -20,7 +20,7 @@ from app.models.identity import (
     WorkspaceMembership,
     WorkspaceRole,
 )
-from app.models.jobs import EvaluationRun, Job, JobKind, JobStatus
+from app.models.jobs import EvaluationRun, Job, JobKind, JobStatus, WorkerHeartbeat
 from app.models.research import (
     Citation,
     Claim,
@@ -72,6 +72,7 @@ __all__ = [
     "User",
     "Verification",
     "VerificationStatus",
+    "WorkerHeartbeat",
     "Workspace",
     "WorkspaceKind",
     "WorkspaceMembership",

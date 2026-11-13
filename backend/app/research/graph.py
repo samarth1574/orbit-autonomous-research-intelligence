@@ -16,15 +16,60 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.llm import ModelBudgetExceeded
+from app.models.research import TaskPhase
 from app.providers.base import ProviderError
 from app.research import nodes as N
 from app.research import reporting as R
+from app.research.events import emit
 from app.research.runtime import ResearchDeps, ResearchState, load_task, now
 
 logger = logging.getLogger("orbit.research")
 
 NodeFn = Callable[[ResearchDeps, ResearchState], Awaitable[ResearchState]]
 WRAP_UP = ("persist_results", "complete")
+
+# The task's `phase` while its status is `running`; changes emit `task.phase`.
+PHASE_OF: dict[str, TaskPhase] = {
+    "validate_input": TaskPhase.PLANNING,
+    "understand_objective": TaskPhase.PLANNING,
+    "plan_research": TaskPhase.PLANNING,
+    "validate_plan": TaskPhase.PLANNING,
+    "select_tools": TaskPhase.RESEARCHING,
+    "execute_tools": TaskPhase.RESEARCHING,
+    "normalize_evidence": TaskPhase.RESEARCHING,
+    "followup_research": TaskPhase.RESEARCHING,
+    "conflict_followup": TaskPhase.RESEARCHING,
+    "extract_claims": TaskPhase.ANALYSING,
+    "assess_coverage": TaskPhase.ANALYSING,
+    "analyze_gaps": TaskPhase.ANALYSING,
+    "prioritize_gaps": TaskPhase.ANALYSING,
+    "analyze_conflicts": TaskPhase.ANALYSING,
+    "verify_claims": TaskPhase.VERIFYING,
+    "build_provenance": TaskPhase.SYNTHESIZING,
+    "validate_citations": TaskPhase.SYNTHESIZING,
+    "synthesize_report": TaskPhase.SYNTHESIZING,
+    "validate_guardrails": TaskPhase.VALIDATING,
+    "persist_results": TaskPhase.FINALIZING,
+    "complete": TaskPhase.FINALIZING,
+}
+
+
+async def _enter_phase(deps: ResearchDeps, state: ResearchState, phase: TaskPhase) -> None:
+    async with deps.sessionmaker() as session:
+        task = await load_task(session, state)
+        if task.phase == phase.value:
+            return
+        task.phase = phase.value
+        await emit(
+            session,
+            workspace_id=task.workspace_id,
+            task_id=task.id,
+            type="task.phase",
+            payload={"phase": phase.value},
+        )
+        await session.commit()
+
+
 RECURSION_LIMIT = 300  # loop bounds come from budgets; this only guards against bugs
 
 
@@ -49,8 +94,21 @@ def _guard(name: str, fn: NodeFn, deps: ResearchDeps) -> Any:
                 halted = await _precheck(deps, state)
                 if halted:
                     return halted
+        phase = PHASE_OF.get(name)
+        changes_phase = phase is not None and state.get("phase") != phase.value
         try:
-            return await fn(deps, state)
+            # validate_input starts the task, so its phase is entered after it runs.
+            if phase is not None and changes_phase and name not in ("validate_input", "complete"):
+                await _enter_phase(deps, state, phase)
+            result = await fn(deps, state)
+            if (
+                phase is not None
+                and changes_phase
+                and name == "validate_input"
+                and not result.get("halt")
+            ):
+                await _enter_phase(deps, state, phase)
+            return {**result, "phase": phase.value} if phase is not None else result
         except ModelBudgetExceeded:
             return {
                 "halt": True,

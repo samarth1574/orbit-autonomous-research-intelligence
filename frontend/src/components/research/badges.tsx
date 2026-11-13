@@ -4,13 +4,16 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { GenerationMode, ResearchMode } from "@/lib/api/schemas";
 import { isActiveStatus, taskStatusInfo, verificationInfo, type Tone } from "@/lib/labels";
+import { humanize } from "@/lib/format";
 import { modeInfo } from "@/lib/modes";
 
-export function TaskStatusBadge({ status }: { status: string }) {
+export function TaskStatusBadge({ status, phase = null }: { status: string; phase?: string | null }) {
   const info = taskStatusInfo(status);
+  const showPhase = phase !== null && isActiveStatus(status);
   return (
     <Badge tone={info.tone} dot={isActiveStatus(status) ? "pulse" : true} title={info.description}>
       {info.label}
+      {showPhase ? ` · ${humanize(phase)}` : null}
     </Badge>
   );
 }

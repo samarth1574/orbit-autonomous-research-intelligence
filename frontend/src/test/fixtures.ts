@@ -8,6 +8,7 @@ export function taskSummary(overrides: Partial<TaskSummary> = {}): TaskSummary {
     objective: "Analyse the impact of AI on India's employment market over the next five years.",
     mode: "standard",
     status: "completed",
+    phase: null,
     generation_mode: "live",
     stop_reason: "completion_criteria_met",
     counts: { sources: 4, evidence: 9, claims: 5, verified_claims: 3, conflicts: 1 },

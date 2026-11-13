@@ -12,6 +12,7 @@ export const queryKeys = {
   health: () => ["system", "health"] as const,
   readiness: () => ["system", "ready"] as const,
   modes: () => ["system", "modes"] as const,
+  systemStatus: () => ["system", "status"] as const,
   taskLists: () => ["research", "list"] as const,
   taskList: (filters: HistoryFilters) => ["research", "list", filters] as const,
   task: (taskId: string) => ["research", "task", taskId] as const,

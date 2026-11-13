@@ -55,6 +55,7 @@ class TaskSummary(BaseModel):
     objective: str
     mode: ResearchMode
     status: TaskStatusLiteral
+    phase: str | None = None  # planning … finalizing while running (app/models TaskPhase)
     generation_mode: Literal["live", "deterministic"]
     stop_reason: str | None
     counts: TaskCounts

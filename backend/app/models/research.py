@@ -28,7 +28,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.db.base import Base, TimestampMixin, check_in, new_id
 
@@ -40,6 +40,34 @@ class TaskStatus(StrEnum):
     CANCELLED = "cancelled"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+class TaskPhase(StrEnum):
+    """Where a running task is in the graph (status stays `running` throughout)."""
+
+    PLANNING = "planning"
+    RESEARCHING = "researching"
+    ANALYSING = "analysing"
+    VERIFYING = "verifying"
+    SYNTHESIZING = "synthesizing"
+    VALIDATING = "validating"
+    FINALIZING = "finalizing"
+
+
+# Allowed status transitions; anything else raises (see ResearchTask._check_status).
+# A report blocked by validation ends as `failed` with stop reason `guardrail_failed`.
+TASK_TRANSITIONS: dict[str, frozenset[str]] = {
+    "queued": frozenset({"queued", "running", "cancelling", "cancelled", "failed"}),
+    "running": frozenset({"running", "cancelling", "completed", "failed", "cancelled"}),
+    "cancelling": frozenset({"cancelling", "cancelled", "completed", "failed"}),
+    "completed": frozenset({"completed"}),
+    "failed": frozenset({"failed"}),
+    "cancelled": frozenset({"cancelled"}),
+}
+
+
+class InvalidTransition(ValueError):
+    """A task status change that the lifecycle does not allow."""
 
 
 TERMINAL_STATUSES = frozenset({TaskStatus.CANCELLED, TaskStatus.COMPLETED, TaskStatus.FAILED})
@@ -89,6 +117,10 @@ class ResearchTask(TimestampMixin, Base):
             name="generation_mode",
         ),
         CheckConstraint("char_length(objective) BETWEEN 10 AND 4000", name="objective_length"),
+        CheckConstraint(
+            "phase IS NULL OR " + check_in("phase", tuple(p.value for p in TaskPhase)),
+            name="phase",
+        ),
         Index(
             "uq_research_tasks_idempotency",
             "workspace_id",
@@ -113,6 +145,7 @@ class ResearchTask(TimestampMixin, Base):
     title: Mapped[str | None]
     mode: Mapped[str]
     status: Mapped[str]
+    phase: Mapped[str | None]
     generation_mode: Mapped[str]
     budgets: Mapped[dict[str, Any]] = mapped_column(JSONB)
     usage: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"))
@@ -130,6 +163,13 @@ class ResearchTask(TimestampMixin, Base):
     objective_tsv: Mapped[str] = mapped_column(
         TSVECTOR, Computed("to_tsvector('english', objective)", persisted=True)
     )
+
+    @validates("status")
+    def _check_status(self, _: str, value: str) -> str:
+        previous = self.status
+        if previous is not None and value not in TASK_TRANSITIONS.get(previous, frozenset()):
+            raise InvalidTransition(f"task status {previous!r} cannot become {value!r}")
+        return value
 
 
 class ResearchStep(Base):

@@ -17,6 +17,7 @@ import {
   healthSchema,
   meSchema,
   modeListSchema,
+  systemStatusSchema,
   provenanceGraphSchema,
   qualitySchema,
   readinessSchema,
@@ -88,6 +89,10 @@ export class OrbitApi {
 
   getHealth(signal?: Signal) {
     return this.client.request("/api/health", { schema: healthSchema, signal, auth: false });
+  }
+
+  getSystemStatus(signal?: Signal) {
+    return this.client.request("/api/system/status", { schema: systemStatusSchema, signal });
   }
 
   getReadiness(signal?: Signal) {

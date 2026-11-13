@@ -147,6 +147,7 @@ async def summary(session: AsyncSession, task: ResearchTask) -> S.TaskSummary:
             "objective": task.objective,
             "mode": task.mode,
             "status": task.status,
+            "phase": task.phase if task.status in ("running", "cancelling") else None,
             "generation_mode": task.generation_mode,
             "stop_reason": task.stop_reason,
             "counts": await _live_counts(session, task),

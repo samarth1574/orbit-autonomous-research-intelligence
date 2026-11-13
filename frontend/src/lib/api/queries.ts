@@ -55,6 +55,17 @@ export function useReadiness() {
   });
 }
 
+export function useSystemStatus() {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.systemStatus(),
+    queryFn: ({ signal }) => api.getSystemStatus(signal),
+    staleTime: 15_000,
+    refetchInterval: 30_000, // polling replaces retries: an outage shows at once
+    retry: false,
+  });
+}
+
 /** Budgets the server enforces per mode; the UI falls back to documented defaults. */
 export function useModes() {
   const api = useApi();

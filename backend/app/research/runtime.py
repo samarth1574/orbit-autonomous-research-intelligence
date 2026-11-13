@@ -51,6 +51,7 @@ class ResearchState(TypedDict, total=False):
     hard_deadline: float
     stop_reason: str | None
     halt: bool
+    phase: str  # TaskPhase of the last node that ran
     error_code: str | None
     conflict_followup_done: bool
     synthesis_attempts: int

@@ -64,6 +64,7 @@ const EVENT_META: Record<string, EventMeta> = {
   "report.generated": { label: "Report generated", category: "report", tone: "primary" },
   "guardrail.failed": { label: "Guardrail failed", category: "report", tone: "danger" },
   "report.validated": { label: "Report validated", category: "report", tone: "primary" },
+  "task.phase": { label: "Phase", category: "lifecycle", tone: "neutral" },
   "task.completed": { label: "Research completed", category: "lifecycle", tone: "success" },
   "task.failed": { label: "Research failed", category: "lifecycle", tone: "danger" },
   "task.cancelled": { label: "Research cancelled", category: "lifecycle", tone: "neutral" },
@@ -169,6 +170,8 @@ export function describeEvent(event: ResearchEvent): string {
       ]);
     case "guardrail.failed":
       return join([text(p, "check"), text(p, "severity"), text(p, "message")]);
+    case "task.phase":
+      return text(p, "phase") ? humanize(text(p, "phase")) : "";
     case "report.validated": {
       const citations = isRecord(p.citations) ? p.citations : {};
       return join([
