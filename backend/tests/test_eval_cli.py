@@ -135,11 +135,31 @@ def test_baseline_comparison_flags_regressions_in_both_directions() -> None:
     assert not F.compare_baseline(suite, None, source="none")["available"]
 
 
-def test_legacy_v1_baselines_are_readable() -> None:
-    baseline = F.load_baseline(F.BASELINES_DIR / "retrieval-v1-deterministic.json")
+def test_legacy_v1_reports_are_readable(tmp_path: Path) -> None:
+    # The Phase 4 report format (`app.evaluation.retrieval --output`).
+    legacy = tmp_path / "retrieval-v1-legacy.json"
+    legacy.write_text(
+        json.dumps(
+            {
+                "suite": "retrieval-v1",
+                "dataset_version": "retrieval-v1",
+                "results": {"hybrid": {"overall": {"recall@5": 0.9583, "mrr": 0.7958}}},
+            }
+        )
+    )
+    baseline = F.load_baseline(legacy)
     assert baseline is not None
     assert baseline["legacy"]
     assert baseline["metrics"]["hybrid/recall@5"]["score"] == pytest.approx(0.9583)
+
+
+def test_stored_v1_baselines_use_the_current_format() -> None:
+    # Re-recorded with `python -m evals baseline --include-v1` (evals/baselines/README.md).
+    for profile in ("deterministic", "local"):
+        baseline = F.load_baseline(F.BASELINES_DIR / f"retrieval-v1-{profile}.json")
+        assert baseline is not None
+        assert not baseline.get("legacy")
+        assert baseline["metrics"]["hybrid/recall@5"]["score"] >= 0.9
 
 
 # --- CLI --------------------------------------------------------------------------------
