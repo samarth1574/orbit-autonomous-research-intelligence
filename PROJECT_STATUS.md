@@ -4,7 +4,9 @@ _Last updated: 2026-11-13_
 
 ## Current phase
 
-**Phase 0 — GitHub and local foundation** · In progress
+**Phase 0 — GitHub and local foundation** · Done (verified 2026-11-13)
+
+Next: **Phase 1 — Architecture and contracts** · Not started
 
 ## Repository
 
@@ -16,7 +18,8 @@ _Last updated: 2026-11-13_
 | Initial commit | `25444b8` — `chore: initialize ORBIT repository` |
 | Visibility | Private (changed from public on 2026-11-13 at the owner's request) |
 | Description | Set on GitHub to the description in the brief |
-| Pushed to GitHub | **Not yet** — see "In progress" |
+| Backed up on GitHub | Yes — `b4993f0` verified on `origin/main` (health check OK; GitHub API lists both Phase 0 commits) |
+| Latest commit | Run `git log -1`; `scripts/repo-health-check.sh` confirms it matches GitHub |
 
 ## Completed
 
@@ -33,16 +36,16 @@ _Last updated: 2026-11-13_
 - Initial commit `25444b8` created from explicitly staged paths after a clean
   secrets scan and `git diff --cached --check`.
 - Repository set to private and its description set, via the GitHub CLI.
-- `scripts/repo-health-check.sh` written, tested and committed locally.
+- `scripts/repo-health-check.sh` written, tested and committed.
+- First push: the agent's initial push was blocked by its permission policy.
+  The owner then allowed exactly `git push origin main` and
+  `git push -u origin main` for this project (in the git-ignored
+  `.claude/settings.local.json`; force pushes still need approval). Pushed and
+  verified on 2026-11-13.
 
 ## In progress
 
-- **First push to GitHub.** The automated push was blocked by the agent's
-  permission policy, so the owner must either run `git push -u origin main`
-  or allow `git push` for the agent. Until then the GitHub copy is empty and
-  nothing is backed up remotely.
-- After the push: run `scripts/repo-health-check.sh` (online) and confirm
-  `origin/main` matches local `HEAD`.
+- Nothing. Phase 1 has not started.
 
 ## Last successful test run
 
@@ -51,6 +54,8 @@ _Last updated: 2026-11-13_
   commit: clean.
 - 2026-11-13 — `scripts/repo-health-check.sh --offline`: failure paths verified
   (uncommitted file, wrong remote, planted secret, bad argument).
+- 2026-11-13 — `scripts/repo-health-check.sh` (online, after the push): OK,
+  all 8 checks pass; local `HEAD` matches `origin/main`.
 
 ## Environment (inspected 2026-11-13)
 
@@ -94,10 +99,13 @@ _Last updated: 2026-11-13_
 
 ## Next exact action
 
-1. Push `main` (both Phase 0 commits) to GitHub.
-2. Run `scripts/repo-health-check.sh` and confirm it reports `health check: OK`.
-3. Record the verified push here and mark Phase 0 `Done` in
-   `IMPLEMENTATION_PLAN.md` (rides along with the first Phase 1 commit).
-4. Then start Phase 1: `docs/architecture.md`, `docs/database-design.md`,
-   `docs/api-design.md`, `docs/research-engine.md`, `docs/security-model.md`,
-   `docs/decisions/`, `docs/known-limitations.md`.
+Start Phase 1 — Architecture and contracts:
+
+1. Check official documentation for current stable versions of the planned
+   stack and record the dependency baseline.
+2. Write `docs/architecture.md`, `docs/database-design.md`,
+   `docs/api-design.md`, `docs/research-engine.md` and
+   `docs/security-model.md`.
+3. Record ADRs in `docs/decisions/` and start `docs/known-limitations.md`.
+4. Check the docs against the Phase 1 acceptance criteria, then commit, push
+   and run `scripts/repo-health-check.sh`.

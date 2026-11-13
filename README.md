@@ -4,7 +4,7 @@ An autonomous deep-research intelligence platform that performs adaptive
 multi-source research, verifies claims, tracks evidence provenance, detects
 conflicting sources and generates citation-backed research reports.
 
-> **Status: Phase 0 of 13 — repository foundation.**
+> **Status: Phase 0 (repository foundation) complete; Phase 1 (architecture) is next.**
 > No application code exists yet. Everything under "Planned" describes the
 > target system, not working features. The [project status](#project-status)
 > table is the source of truth for what is implemented and verified.
@@ -120,7 +120,7 @@ Configuration is documented in [`.env.example`](.env.example). Copy it to
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | GitHub and local foundation | In progress |
+| 0 | GitHub and local foundation | Done |
 | 1 | Architecture and contracts | Not started |
 | 2 | Backend foundation | Not started |
 | 3 | Database and identity | Not started |

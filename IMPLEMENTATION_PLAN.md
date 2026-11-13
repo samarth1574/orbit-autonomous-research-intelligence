@@ -15,7 +15,7 @@ running something, not by the existence of files.
 
 | Phase | Name | Status | Depends on |
 |---|---|---|---|
-| 0 | GitHub and local foundation | In progress | — |
+| 0 | GitHub and local foundation | Done | — |
 | 1 | Architecture and contracts | Not started | 0 |
 | 2 | Backend foundation | Not started | 1 |
 | 3 | Database and identity | Not started | 2 · Docker · Clerk dev keys |
@@ -57,7 +57,7 @@ running something, not by the existence of files.
 
 ## Phase 0 — GitHub and local foundation
 
-**Status:** In progress · **Depends on:** —
+**Status:** Done (verified 2026-11-13) · **Depends on:** —
 
 Deliverables: GitHub repository, local clone, foundation files, secrets scan,
 repository health check.
@@ -72,11 +72,11 @@ Acceptance criteria:
 - [x] Secrets scanner written and tested against planted fake secrets
 - [x] Secrets scan clean before the first push
 - [x] Initial commit `chore: initialize ORBIT repository` created (`25444b8`)
-- [ ] Initial commit pushed and visible on the remote
+- [x] Initial commit pushed and visible on the remote
 - [x] Repository description set on GitHub
 - [x] Repository visibility: private during development (owner decision, 2026-11-13)
 - [x] Repository health check written, tested and committed
-- [ ] Repository health check passing against the remote after the push
+- [x] Repository health check passing against the remote after the push
 
 ## Phase 1 — Architecture and contracts
 
