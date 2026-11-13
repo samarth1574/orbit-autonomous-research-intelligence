@@ -124,7 +124,7 @@ JSON-quoted keys escaping redaction.
 
 ## 5. Final verification
 
-Every gate below was run on the release commit and is recorded with its
+Every gate below was run at commit `df3d16d` (clean tree; the release commit only adds this report) and is recorded with its
 command, exit code and output summary in
 [`release/final-quality-report.json`](../release/final-quality-report.json)
 (written by `scripts/quality_report.py`, not by hand). CI runs the same gates
@@ -134,11 +134,11 @@ plus the container build, Compose smoke test and gitleaks on every push.
 |---|---|
 | Secrets scan (repository) and gitleaks (CI, full history) | clean |
 | ruff, ruff format, mypy strict | clean |
-| Backend tests incl. PostgreSQL (no DB test skipped) | see report (≈ 740 passed; 8 opt-in live/local-model tests skipped with reasons) |
-| Evaluation suites (`python -m evals run`) | retrieval-v1, retrieval-v2, security-v1, research-v1 PASS; live SKIPPED (no key) |
-| Frontend typecheck, lint, tests, build | clean; 94 tests |
-| Playwright E2E against a real deterministic stack | 28 passed |
-| Containers + Compose smoke test | CI only (no Docker locally) |
+| Backend tests incl. PostgreSQL | 741 passed; 8 opt-in live/local-model tests skipped with reasons; all 111 PostgreSQL tests ran (none skipped) |
+| Evaluation suites (`python -m evals run`) | retrieval-v1, retrieval-v2, security-v1, research-v1 PASS (217 cases, 0 mandatory failures; 13 advisory hard cases reported as FAIL by design); live SKIPPED (no key) |
+| Frontend typecheck, lint, tests, build | clean; 94 tests passed |
+| Playwright E2E against a real deterministic stack | 28 passed (`scripts/e2e-stack.sh run`) |
+| Containers + Compose smoke test | CI only (no Docker locally); green in CI |
 
 ## 6. What remains, honestly
 
