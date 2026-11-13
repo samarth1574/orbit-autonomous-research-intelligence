@@ -53,6 +53,15 @@ eval "$(scripts/dev-postgres.sh env)"      # exports POSTGRES_* and ORBIT_TEST_D
 localhost only and generates its password into a mode-600 file. `PG_BIN` can
 point at any PostgreSQL install that has pgvector.
 
+## Worker and evaluation
+
+```bash
+uv run python -m app.workers                      # job queue worker (document ingestion)
+uv run python -m app.evaluation.retrieval --embedding deterministic --reranker lexical
+uv sync --extra local-ml                          # local embeddings + cross-encoder
+uv run python -m app.evaluation.retrieval --embedding local --reranker local
+```
+
 ## Migrations
 
 ```bash

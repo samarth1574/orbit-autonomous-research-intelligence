@@ -526,3 +526,21 @@ research state; there is no FK, so task cleanup deletes them explicitly.
 | conflict_members | Added | N-ary conflicts with FK integrity |
 | jobs | Added | Durable queue (ADR 0002) |
 | Separate source-quality table | Deferred into `sources.quality` JSONB | Scored per source, read with it |
+
+## 13. Implementation notes (Phase 4, 2026-11-13)
+
+- **Embedding dimension is 384** (see ADR 0006 notes), fixed by migration
+  `0002_documents`.
+- **Deletion uses explicit service logic instead of `ON DELETE SET NULL (col)`.**
+  SQLAlchemy cannot express PostgreSQL's column-list form of `SET NULL`, so
+  composite foreign keys keep the default (restrict) action and
+  `services/documents.delete_document` performs §9 in one transaction: cancel
+  the active ingestion job, detach the source (`availability =
+  'document_deleted'`), detach evidence chunk references (from the research
+  schema on), then delete the document (chunks cascade). The restrict FKs
+  guarantee nothing is left dangling if a step is ever skipped.
+- **`jobs.task_id` / `jobs.document_id` are plain UUIDs** (no FK): the research
+  tables arrive in a later migration, and a job that outlives its target is
+  cancelled with `target_missing` by the worker.
+- **Enums are `text` + CHECK** as designed; models and migrations are proven
+  identical by an autogenerate drift test.

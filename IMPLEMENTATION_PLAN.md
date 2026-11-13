@@ -19,7 +19,7 @@ running something, not by the existence of files.
 | 1 | Architecture and contracts | Done | 0 |
 | 2 | Backend foundation | Done | 1 |
 | 3 | Database and identity | Done (backend) | 2 |
-| 4 | Document ingestion and RAG | Not started | 3 |
+| 4 | Document ingestion and RAG | Done | 3 |
 | 5 | AI model/provider layer | Done | 2 (embedding interface shared with 4) |
 | 6 | Autonomous research graph | Not started | 4, 5 |
 | 7 | Intelligence and provenance | Not started | 6 |
@@ -138,13 +138,13 @@ Acceptance criteria:
 - [x] Migrations upgrade and downgrade cleanly on an empty database (tested; plus a model/migration drift test)
 - [x] Concurrent first logins create exactly one user and one personal workspace (5 parallel sessions)
 - [x] Invalid, expired, wrong-issuer and wrong-party tokens are rejected (tested, plus HS256/none, tampering, unknown kid, rotation, JWKS outage)
-- [ ] IDOR tests: foreign and unknown resources return the same response — moves to Phase 4, the first phase with private resources
+- [x] IDOR tests: foreign and unknown resources return the same response (implemented with the first private resources in Phase 4)
 - [x] Browser-supplied `user_id`/`workspace_id` are never used for authorization (principal derived from the verified identity only)
 - [x] Dev identity cannot be enabled in production (tested)
 
 ## Phase 4 — Document ingestion and RAG
 
-**Status:** Not started · **Depends on:** Phase 3
+**Status:** Done (2026-11-13) · **Depends on:** Phase 3
 
 Deliverables: upload API with size limits and content-based type detection;
 PDF (page-aware), TXT, Markdown and DOCX parsing; normalization, empty-content
@@ -156,11 +156,12 @@ evaluation dataset and metrics (Recall@K, Precision@K, MRR, NDCG).
 
 Acceptance criteria:
 
-- [ ] Every chunk traces back to document, page/section, workspace and source
-- [ ] There is no code path that runs a vector or keyword query without a workspace filter (tested)
-- [ ] Files whose content does not match an allowed type are rejected regardless of extension
-- [ ] Semantic, keyword, hybrid and reranked strategies are selectable and tested
-- [ ] Retrieval metrics are computed from the dataset and reported as measured
+- [x] Every chunk traces back to document, page/section, workspace and source (char offsets into the normalized document text)
+- [x] There is no code path that runs a vector or keyword query without a workspace filter (tested for all four strategies across two workspaces)
+- [x] Files whose content does not match an allowed type are rejected regardless of extension (plus DOCX zip-bomb limits)
+- [x] Semantic, keyword, hybrid and reranked strategies are selectable and tested (`POST /api/retrieval/search`)
+- [x] Retrieval metrics are computed from the dataset and reported as measured (`evals/baselines/`), gated in CI
+- [x] IDOR suite for documents (carried over from Phase 3): foreign and unknown IDs return identical `404`s; foreign deletes are refused
 
 ## Phase 5 — AI model/provider layer
 

@@ -60,3 +60,19 @@ Negative:
   processes, and easy to leak across workspaces. Rejected by the brief.
 - **Per-row variable dimensions:** pgvector indexes require a fixed
   dimension; mixing models in one column would make similarity meaningless.
+
+## Implementation notes (Phase 4, 2026-11-13)
+
+- **Dimension is 384**, not the 1536 first sketched in the database design:
+  the default embedding model is the local `BAAI/bge-small-en-v1.5` (via
+  fastembed, ONNX, no API key), so semantic retrieval and its evaluation are
+  real without paid credentials. OpenAI `text-embedding-3-*` models can still
+  be used at 384 dimensions via the `dimensions` parameter. The app refuses to
+  start if `EMBEDDING_DIMENSIONS` differs from the column.
+- **Contextual chunk headers:** each chunk is embedded as
+  `"{document title} — {section path}\n\n{chunk text}"`; the stored text stays
+  exactly as extracted.
+- **HNSW tuning:** retrieval sets `hnsw.ef_search = 200` per transaction and,
+  on pgvector ≥ 0.8, `hnsw.iterative_scan = relaxed_order`, so the workspace
+  filter cannot starve results.
+- **Measured quality:** see `evals/baselines/README.md`.

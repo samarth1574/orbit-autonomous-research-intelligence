@@ -34,12 +34,19 @@ this file is that baseline.
 | psycopg[binary] | 3.3.8 | 3.3.9 (released one day before the baseline) | cooldown; psycopg 3 also used by the LangGraph checkpointer |
 | pytest | 9.2.0 | 9.2.0 | dev |
 | pytest-asyncio | 1.4.1.post1 | 1.5.0 (released one day before the baseline) | dev, cooldown |
-| httpx | 0.28.1 | 0.28.1 | dev; Starlette now suggests `httpx2` for TestClient — evaluate before adopting |
+| httpx | 0.28.1 | 0.28.1 | runtime (JWKS fetches); `httpx2` 2.16.0 is also declared — the anthropic/openai SDKs and Starlette's TestClient use it |
 | ruff | 0.17.4 | 0.17.5 | dev |
 | mypy | 2.4.1 | 2.4.1 | dev, strict mode |
 | uv | 0.13.8 | 0.13.8 | tooling |
 
-**Planned for later phases** (latest stable at baseline; versions are locked when added):
+**Added in Phases 3–5** (locked in `uv.lock`, within the cooldown): psycopg-pool 3.3.3,
+httpx2 2.16.0, PyJWT 2.15.1 + cryptography 50.0.2, pgvector 0.5.1, numpy 2.5.4,
+langgraph 1.2.20 + langgraph-checkpoint-postgres 3.2.0, anthropic 2.6.0,
+openai 3.46.0, pypdf 6.21.4, python-docx 1.2.0, python-multipart 0.0.33;
+optional `local-ml` extra: fastembed 0.9.1 (onnxruntime 1.31.1).
+Local database: PostgreSQL 17.12 + pgvector 0.8.7 (Homebrew); CI: `pgvector/pgvector:pg17`.
+
+**Originally planned for later phases** (latest stable at baseline):
 langgraph 1.2.x, langgraph-checkpoint-postgres 3.2.x, pgvector 0.5.x, PyJWT 2.15.x
 + cryptography 50.x, anthropic 2.8.x, openai 3.50.x, pypdf 7.x
 ([ADR 0007](decisions/0007-pdf-parsing-library.md)), python-docx 1.2.x,

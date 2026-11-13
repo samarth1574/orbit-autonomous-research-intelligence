@@ -1,0 +1,13 @@
+{
+  "_comment": "Minimum mean metrics per embedding provider (retrieval-v1, k=5). Set just below the 2026-11-13 baseline in evals/baselines/; a regression below these fails the gate.",
+  "deterministic": {
+    "keyword": {"recall@5": 0.85},
+    "hybrid": {"recall@5": 0.90, "mrr": 0.75},
+    "reranked": {"recall@5": 0.90, "mrr": 0.78}
+  },
+  "local": {
+    "semantic": {"recall@5": 0.95, "mrr": 0.85},
+    "hybrid": {"recall@5": 0.95, "mrr": 0.82},
+    "reranked": {"recall@5": 0.92, "mrr": 0.87}
+  }
+}

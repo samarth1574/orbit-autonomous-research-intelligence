@@ -19,15 +19,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import auth, health
+from app.api import auth, documents, health
 from app.auth.clerk import ClerkVerifier, JWKSCache
 from app.auth.dev import DEV_USER_HEADER
-from app.core.config import Settings, ensure_safe_configuration, get_settings
+from app.core.config import ConfigurationError, Settings, ensure_safe_configuration, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.core.ratelimit import TokenBucketLimiter
 from app.db.session import Database
+from app.models.documents import EMBEDDING_DIMENSIONS
+from app.providers.registry import build_embedding_provider, build_reranker
+from app.rag.retrieval import Retriever
+from app.rag.storage import FileStorage
 
 logger = logging.getLogger("orbit.app")
 
@@ -35,6 +39,11 @@ logger = logging.getLogger("orbit.app")
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     ensure_safe_configuration(settings)  # refuses unsafe config before anything starts
+    if settings.embedding_dimensions != EMBEDDING_DIMENSIONS:
+        raise ConfigurationError(
+            "EMBEDDING_DIMENSIONS must match the document_chunks.embedding column"
+            f" ({EMBEDDING_DIMENSIONS}); changing it requires a migration and re-embedding"
+        )
     configure_logging(settings.log_level)
 
     @asynccontextmanager
@@ -74,6 +83,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.http = httpx.AsyncClient(follow_redirects=False)
     app.state.clerk_verifier = _build_clerk_verifier(settings, app.state.http)
     app.state.request_limiter = TokenBucketLimiter(capacity=300, per_seconds=60)
+    app.state.storage = FileStorage(settings.storage_dir)
+    app.state.embedder = build_embedding_provider(settings)
+    app.state.retriever = Retriever(app.state.embedder, build_reranker(settings))
 
     allowed_headers = ["Authorization", "Content-Type", REQUEST_ID_HEADER, "Last-Event-ID"]
     if settings.dev_auth_active:
@@ -93,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(documents.router)
     return app
 
 

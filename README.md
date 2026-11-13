@@ -4,8 +4,8 @@ An autonomous deep-research intelligence platform that performs adaptive
 multi-source research, verifies claims, tracks evidence provenance, detects
 conflicting sources and generates citation-backed research reports.
 
-> **Status: Phases 0–3 complete (foundation, architecture, backend foundation, database and identity). Phases 4–10 in progress.**
-> Running today: the backend foundation, PostgreSQL + pgvector schema, Clerk JWT verification and workspace provisioning.
+> **Status: Phases 0–5 complete — foundation, architecture, backend, identity, hybrid RAG with measured retrieval quality, and the model provider layer. Phases 6–10 in progress.**
+> Running today: Clerk JWT auth and workspace isolation, document ingestion (PDF/DOCX/Markdown/text), hybrid retrieval over pgvector + full-text search, the model provider layer and the retrieval evaluation.
 > Everything under "Planned" describes the target system, not working features. The [project status](#project-status)
 > table is the source of truth for what is implemented and verified.
 
@@ -56,6 +56,23 @@ Citation → Report section**
 | Deep | More iterations, greater source diversity, extra conflict investigation, stronger verification |
 
 Each mode maps to real resource limits; hard limits are always enforced.
+
+## Retrieval quality (measured)
+
+Retrieval-v1 evaluation (synthetic 8-document corpus, 24 labelled queries,
+k = 5) through the real ingestion pipeline and retriever, with local models
+(`bge-small-en-v1.5` embeddings, MiniLM cross-encoder) — no API keys:
+
+| Strategy | Recall@5 | MRR | nDCG@5 | MRR on paraphrased queries |
+|---|---|---|---|---|
+| Semantic (pgvector HNSW) | 1.000 | 0.910 | 0.933 | 0.906 |
+| Keyword (PostgreSQL FTS) | 0.917 | 0.772 | 0.809 | 0.658 |
+| Hybrid (RRF) | 1.000 | 0.882 | 0.912 | 0.823 |
+| Hybrid + cross-encoder rerank | 0.958 | **0.917** | 0.928 | 0.875 |
+
+CI re-runs the evaluation with deterministic embeddings on every push and
+fails below the thresholds in `evals/thresholds/`. Details and caveats:
+[`evals/baselines/README.md`](evals/baselines/README.md).
 
 ## Architecture (planned)
 
@@ -124,8 +141,8 @@ Configuration is documented in [`.env.example`](.env.example). Copy it to
 | 1 | Architecture and contracts | Done |
 | 2 | Backend foundation | Done |
 | 3 | Database and identity | Done (backend) |
-| 4 | Document ingestion and RAG | Not started |
-| 5 | AI model/provider layer | In progress |
+| 4 | Document ingestion and RAG | Done |
+| 5 | AI model/provider layer | Done |
 | 6 | Autonomous research graph | Not started |
 | 7 | Intelligence and provenance | Not started |
 | 8 | Persistence and streaming | Not started |

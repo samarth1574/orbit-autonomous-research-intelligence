@@ -227,6 +227,15 @@ are built from persisted rows, never reconstructed in the browser.
 | `DELETE /api/documents/{document_id}` | — | `204` | `404` |
 
 Allowed types (detected from content): PDF, plain text, Markdown, DOCX.
+
+**Knowledge-base retrieval (addition, Phase 4):** `POST /api/retrieval/search`
+with `{query (1–1000 chars), k (1–50, default 8), strategy (semantic |
+keyword | hybrid | reranked, default hybrid), document_ids? (≤ 50)}` returns
+`{strategy, embedding_model, reranker, hits[] ({rank, chunk_id, document_id,
+source_id, document_title, text, page_start, page_end, section_path, scores:
+{dense, keyword, fused, rerank}})}` over the caller's `ready` documents only.
+It exposes the same retriever the research engine uses, so retrieval can be
+inspected directly.
 Delete semantics are defined in
 [database design §9](database-design.md#9-deletion-semantics).
 

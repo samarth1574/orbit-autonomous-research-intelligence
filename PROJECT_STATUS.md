@@ -10,9 +10,10 @@ _Last updated: 2026-11-13_
 | 1 — Architecture and contracts | Done |
 | 2 — Backend foundation | Done (CI green) |
 | 3 — Database and identity | Done for the backend; Clerk UI ships with Phase 9 |
-| 4 — Document ingestion and RAG | **Next** |
-| 5 — Model provider layer | In progress, in parallel (independent of 3–4) |
-| 6–8 — Research graph, intelligence, streaming | Not started |
+| 4 — Document ingestion and RAG | Done |
+| 5 — Model provider layer | Done (built in parallel) |
+| 6 — Research graph | **Next** |
+| 7–8 — Intelligence, streaming | Not started |
 | 9–10 — Frontend | In progress, in parallel (built against `docs/api-design.md`) |
 
 Phases 5 and 9–10 run in parallel with 3–4 because they touch separate
@@ -53,17 +54,31 @@ committed on its own once its acceptance criteria pass.
     `pgvector/pgvector:pg17` service and fails if they are skipped.
   - `docker-compose.yml` (db service) and `scripts/dev-postgres.sh` (no Docker).
 
+- **Phase 4:** migration `0002_documents` (documents, chunks with
+  `vector(384)` + generated `tsvector`, HNSW + GIN indexes, sources, jobs,
+  evaluation runs); content-sniffed uploads (PDF/DOCX/Markdown/text, zip-bomb
+  limits); page- and section-aware chunking; contextual embeddings; durable
+  PostgreSQL job queue and worker (`python -m app.workers`); hybrid retrieval
+  (pgvector + FTS + RRF + reranking, `POST /api/retrieval/search`); IDOR suite
+  for documents; retrieval evaluation with measured baselines
+  (`evals/baselines/`) and a CI gate.
+- **Phase 5:** provider layer (Anthropic, OpenAI, OpenAI-compatible,
+  deterministic/local embeddings, BM25/cross-encoder rerankers, retries,
+  structured output with one repair, scripted test double).
+
 ## In progress
 
-- Phase 4 — document ingestion and hybrid RAG (next, main thread).
-- Phase 5 — provider layer (parallel agent; `backend/app/providers/`).
+- Phase 6 — bounded LangGraph research graph (next, main thread).
 - Phases 9–10 — frontend (parallel agent; `frontend/`).
 
 ## Last successful test run
 
-- 2026-11-13 — backend: 87 tests pass including 8 PostgreSQL integration
-  tests (local PostgreSQL 16.2 + pgvector 0.6.2); ruff and mypy strict clean
-  on Phase 3 code.
+- 2026-11-13 — backend: 245 passed, 5 skipped (3 live-provider, 2 local-model
+  tests; reported SKIPPED with reasons); includes 23 PostgreSQL integration
+  tests on PostgreSQL 17.12 + pgvector 0.8.7; ruff and mypy strict clean
+  (98 files).
+- 2026-11-13 — retrieval eval (local models): hybrid Recall@5 1.000,
+  reranked MRR 0.917 (`evals/baselines/README.md`).
 
 ## Environment
 
@@ -71,8 +86,7 @@ committed on its own once its acceptance criteria pass.
 |---|---|
 | OS | macOS 14.5, Apple silicon |
 | Python / uv | 3.13.1 / 0.13.8 |
-| PostgreSQL | Local 16.2 + pgvector 0.6.2 from the `pgserver` wheel's binaries (see below); CI uses PostgreSQL 17 + pgvector latest |
-| Homebrew postgresql@17 + pgvector | Installing; building from source because no macOS 14 bottle exists |
+| PostgreSQL | 17.12 + pgvector 0.8.7 (Homebrew, built from source) via `scripts/dev-postgres.sh` on localhost:54329; CI: `pgvector/pgvector:pg17` |
 | Docker | Not installed (no longer blocking) |
 | Node.js | 25.3.0 (not LTS; LTS 26.13.1) |
 | Free disk space | ~14 GB |
@@ -95,12 +109,12 @@ committed on its own once its acceptance criteria pass.
    (verification itself is tested with locally generated keys).
 2. Live LLM keys are optional; without them research runs in clearly
    labelled deterministic mode.
-3. Local pgvector is 0.6.2 (no iterative HNSW scans); code must not require
-   pgvector 0.8 features.
+3. Retrieval enables pgvector ≥ 0.8 iterative scans only when available.
 
 ## Next exact action
 
-Phase 4: documents/chunks/sources/jobs models and migration, upload with
-content sniffing, parsing (PDF/DOCX/MD/TXT), chunking, embeddings, pgvector +
-full-text hybrid retrieval with RRF and reranking, IDOR tests, retrieval
-evaluation.
+Phase 6: research schema (tasks, steps, events, evidence, claims, links,
+conflicts, verifications) and the bounded LangGraph research graph with
+Quick/Standard/Deep budgets, tool registry (knowledge base, arXiv/Semantic
+Scholar, SSRF-guarded URL extraction), heuristic (deterministic) and
+LLM-backed roles, conflict detection, verification and stopping logic.
