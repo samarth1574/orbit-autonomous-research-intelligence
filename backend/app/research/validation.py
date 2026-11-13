@@ -41,6 +41,7 @@ from app.research.injection import ANY_SIGNAL
 from app.research.report_format import (
     CLAIM_MARKER,
     EVIDENCE_MARKER,
+    FINDING_KEYS,
     LIMITATION_PREFIX,
     MALFORMED_MARKER,
     NARRATIVE_KEYS,
@@ -313,6 +314,50 @@ async def validate_report(
         f"{len(overclaiming)} non-verified finding(s) use assertive language",
         count=len(overclaiming),
         items=overclaiming,
+    )
+
+    # Status language may only be what the backend rendered: per line, the qualifiers
+    # (and limitation notes) present must be exactly those of the claims referenced
+    # there; a line without claim references carries none (audit H2).
+    forged: list[str] = []
+    for key in NARRATIVE_KEYS:
+        section = sections.get(key, {})
+        rendered: dict[int, list[str]] = defaultdict(list)
+        for ref in section.get("claim_refs", []):
+            claim = claim_of(ref)
+            if claim is not None:
+                rendered[ref["line"]].append(claim.verification_status)
+        for number, line in enumerate(section.get("markdown", "").splitlines()):
+            want = Counter(STATUS_QUALIFIER.get(st, "") for st in rendered.get(number, []))
+            have = Counter({q: line.count(q) for q in STATUS_QUALIFIER.values() if q in line})
+            limitations = line.count(LIMITATION_PREFIX)
+            needs = any(st in NEEDS_LIMITATION for st in rendered.get(number, []))
+            if have != want or (limitations > 0) != needs or limitations > 1:
+                forged.append(f"{key}:{number}")
+    out.add(
+        "status_language_authoritative",
+        "verification_alignment",
+        "critical",
+        not forged,
+        f"{len(forged)} line(s) whose status wording is not the backend-rendered qualifier",
+        count=len(forged),
+        items=forged,
+    )
+    ungrounded_cited = [
+        f"{key}:{number}"
+        for key in FINDING_KEYS
+        for number, line in enumerate(sections.get(key, {}).get("markdown", "").splitlines())
+        if NUMBER_MARKER.search(line)
+        and number not in {ref["line"] for ref in sections[key].get("claim_refs", [])}
+    ]
+    out.add(
+        "cited_statements_grounded",
+        "claim_grounding",
+        "critical",
+        not ungrounded_cited,
+        f"{len(ungrounded_cited)} cited statement(s) in findings not tied to a claim",
+        count=len(ungrounded_cited),
+        items=ungrounded_cited,
     )
 
     # --- 4. citation integrity -----------------------------------------------------------

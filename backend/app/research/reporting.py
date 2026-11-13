@@ -44,6 +44,8 @@ from app.research.nodes import _SUSPICIOUS, plan_of, record_model_calls, roles_f
 from app.research.report_format import (
     CLAIM_MARKER,
     EVIDENCE_MARKER,
+    FINDING_KEYS,
+    FORGED_STATUS,
     LIMITATION_PREFIX,
     MALFORMED_MARKER,
     NEEDS_LIMITATION,
@@ -376,6 +378,13 @@ def _repair(
                 for line in text.splitlines()
                 if not line.startswith("- ") or CLAIM_MARKER.search(line)
             )
+        if section.key in FINDING_KEYS:
+            # A cited statement must be tied to a claim; drop cited lines that are not.
+            text = "\n".join(
+                line
+                for line in text.splitlines()
+                if not _MARKER.search(line) or CLAIM_MARKER.search(line)
+            )
         sections.append(section.model_copy(update={"markdown": _SUSPICIOUS.sub("[removed]", text)}))
     return narrative.model_copy(update={"sections": sections})
 
@@ -416,7 +425,8 @@ def _render_claims(
     unknown: list[str] = []
     lines = []
     for number, raw in enumerate(text.splitlines()):
-        line = _dedupe_markers(raw)
+        # Status language is rendered by the backend only; drop anything the model wrote.
+        line = _dedupe_markers(FORGED_STATUS.sub("", raw))
         evidence_labels = _MARKER.findall(line)
         limitations: list[str] = []
         for label in CLAIM_MARKER.findall(line):
@@ -444,8 +454,9 @@ def _render_claims(
     return "\n".join(lines), refs, unknown
 
 
-# Generated sections that may be shortened to respect `max_report_words`, in order.
-# Narrative sections, key findings and limitations are never trimmed here.
+# Sections that may be shortened to respect `max_report_words`, in order. The
+# executive summary, key findings and limitations are never trimmed; detailed
+# findings may be, and their claim references are re-indexed (`_reindex_refs`).
 _TRIMMABLE = ("evidence", "claim_verification", "detailed_findings", "conflicts")
 
 
@@ -459,7 +470,7 @@ def _fit_to_budget(
     title: str,
     max_words: int,
     sources: dict[str, Source],
-) -> None:
+) -> dict[str, list[int]]:
     """Drop trailing bullet items from generated sections until the report fits.
 
     Runs before citations are minted, so dropped items never become citations; a
@@ -481,6 +492,7 @@ def _fit_to_budget(
         citations_heading = len(dict(SECTION_ORDER)["citations"].split()) + 1
         return len(title.split()) + 1 + body + citations_heading + max(citations, 2)
 
+    removed: dict[str, list[int]] = {}
     for key in _TRIMMABLE:
         lines = sections[key].splitlines()
         bullets = [i for i, line in enumerate(lines) if line.startswith("- ")]
@@ -493,8 +505,22 @@ def _fit_to_budget(
                 "all of them are in the Evidence Explorer and the JSON export._"
             )
             sections[key] = "\n".join([*kept, note])
+        if dropped:
+            removed[key] = sorted(dropped)
         if words() <= max_words:
-            return
+            break
+    return removed
+
+
+def _reindex_refs(refs: list[dict[str, Any]], dropped: list[int]) -> list[dict[str, Any]]:
+    """Claim references after lines were dropped: refs on dropped lines go, the rest
+    point at their line's new index (the trimming note is appended at the end)."""
+    gone = set(dropped)
+    return [
+        ref | {"line": ref["line"] - sum(1 for d in dropped if d < ref["line"])}
+        for ref in refs
+        if ref["line"] not in gone
+    ]
 
 
 def _evidence_excerpt(evidence: Evidence) -> str:
@@ -579,12 +605,15 @@ async def _assemble(
         "reproducibility": "",
         "citations": "",
     }
-    _fit_to_budget(
+    trimmed = _fit_to_budget(
         sections,
         task.title or plan.title,
         budget_of(task).max_report_words,
         {label: src for label, (_, src) in by_label.items()},
     )
+    for key, dropped in trimmed.items():
+        if key in claim_refs:
+            claim_refs[key] = _reindex_refs(claim_refs[key], dropped)
     # Mint citations in order of first appearance; models never choose numbers.
     numbers: dict[str, int] = {}
     citation_sections: dict[str, set[str]] = defaultdict(set)

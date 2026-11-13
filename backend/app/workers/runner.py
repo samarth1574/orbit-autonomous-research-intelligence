@@ -170,10 +170,18 @@ class Worker:
             if handler is None:
                 await queue.fail(session, job, self.worker_id, "no_handler", retryable=False)
                 return True
-            heartbeat = asyncio.create_task(self._heartbeat(job.id))
+            lost = asyncio.Event()
+            work: asyncio.Future[None] = asyncio.ensure_future(handler(job, session))
+            heartbeat = asyncio.create_task(self._heartbeat(job.id, work, lost))
             self._current_kind = job.kind
             try:
-                await handler(job, session)
+                await work
+            except asyncio.CancelledError:
+                if not lost.is_set():
+                    raise
+                # Another worker owns the job now; leave every state change to it.
+                await session.rollback()
+                logger.warning("job abandoned after losing its lease", extra=log)
             except JobCancelled as exc:
                 await session.rollback()
                 await queue.cancel(session, job.id, self.worker_id, exc.code)
@@ -194,8 +202,10 @@ class Worker:
                 await session.rollback()
                 await self._fail(handler, session, job, "internal_error", retryable=True)
             else:
-                await queue.complete(session, job.id, self.worker_id)
-                logger.info("job succeeded", extra=log)
+                if await queue.complete(session, job.id, self.worker_id):
+                    logger.info("job succeeded", extra=log)
+                else:
+                    logger.warning("job finished after its lease was lost", extra=log)
             finally:
                 heartbeat.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -213,9 +223,30 @@ class Worker:
             await hook(job, session, code)
         return status
 
-    async def _heartbeat(self, job_id: uuid.UUID) -> None:
+    async def _heartbeat(
+        self, job_id: uuid.UUID, work: asyncio.Future[None], lost: asyncio.Event
+    ) -> None:
+        """Renew the lease while the job runs; stop the job here if the lease is lost.
+
+        A transient database error does not end renewals. If renewal reports that
+        this worker no longer holds the lease (it expired and another worker claimed
+        the job), the local run is cancelled so that only the new owner executes."""
         interval = max(1.0, self._config.lease_seconds / 3)
-        while True:
+        while not work.done():
             await asyncio.sleep(interval)
-            async with self._sessionmaker() as session:
-                await queue.renew_lease(session, job_id, self.worker_id, self._config.lease_seconds)
+            try:
+                async with self._sessionmaker() as session:
+                    held = await queue.renew_lease(
+                        session, job_id, self.worker_id, self._config.lease_seconds
+                    )
+            except (SQLAlchemyError, OSError) as exc:
+                logger.warning(
+                    "lease renewal failed; retrying",
+                    extra={"job_id": str(job_id), "error_type": type(exc).__name__},
+                )
+                continue
+            if not held and not work.done():
+                lost.set()
+                logger.warning("lease lost; stopping this run", extra={"job_id": str(job_id)})
+                work.cancel()
+                return

@@ -68,6 +68,7 @@ const EVENT_META: Record<string, EventMeta> = {
   "task.completed": { label: "Research completed", category: "lifecycle", tone: "success" },
   "task.failed": { label: "Research failed", category: "lifecycle", tone: "danger" },
   "task.cancelled": { label: "Research cancelled", category: "lifecycle", tone: "neutral" },
+  "task.cancel_requested": { label: "Cancellation requested", category: "lifecycle", tone: "neutral" },
 };
 
 export const EVENT_CATEGORY_LABELS: Record<EventCategory, string> = {

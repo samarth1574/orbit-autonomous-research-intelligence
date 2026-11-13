@@ -641,6 +641,12 @@ async def provenance(
 
 
 async def cancel(session: AsyncSession, task: ResearchTask) -> ResearchTask:
+    # Lock the row and re-read it: a status committed after the request loaded the
+    # task (e.g. by `complete()`) must not be overwritten with `cancelling`.
+    locked = await session.get(ResearchTask, task.id, with_for_update=True, populate_existing=True)
+    if locked is None or locked.workspace_id != task.workspace_id:
+        raise _not_found()
+    task = locked
     if task.status in TERMINAL:
         raise _conflict("task_not_cancellable", "This task has already finished.")
     if task.status == TaskStatus.CANCELLING.value:
@@ -666,6 +672,13 @@ async def cancel(session: AsyncSession, task: ResearchTask) -> ResearchTask:
         )
     else:
         task.status = TaskStatus.CANCELLING.value
+        await emit(
+            session,
+            workspace_id=task.workspace_id,
+            task_id=task.id,
+            type="task.cancel_requested",
+            payload={"status": TaskStatus.CANCELLING.value},
+        )
     await session.commit()
     return task
 

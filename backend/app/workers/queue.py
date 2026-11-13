@@ -86,8 +86,9 @@ async def renew_lease(
     return bool(getattr(result, "rowcount", 0))
 
 
-async def complete(session: AsyncSession, job_id: uuid.UUID, worker_id: str) -> None:
-    await _finish(session, job_id, worker_id, JobStatus.SUCCEEDED, None)
+async def complete(session: AsyncSession, job_id: uuid.UUID, worker_id: str) -> bool:
+    """Mark the job succeeded; False if this worker no longer holds it."""
+    return await _finish(session, job_id, worker_id, JobStatus.SUCCEEDED, None)
 
 
 async def cancel(session: AsyncSession, job_id: uuid.UUID, worker_id: str, code: str) -> None:
@@ -102,7 +103,12 @@ async def fail(
         delay = timedelta(seconds=min(300, 5 * 2 ** (job.attempts - 1)))
         await session.execute(
             update(Job)
-            .where(Job.id == job.id, Job.locked_by == worker_id)
+            .where(
+                Job.id == job.id,
+                Job.locked_by == worker_id,
+                # A job cancelled meanwhile (e.g. its document was deleted) stays cancelled.
+                Job.status == JobStatus.RUNNING.value,
+            )
             .values(
                 status=JobStatus.QUEUED.value,
                 run_after=_now_plus(int(delay.total_seconds())),
@@ -124,10 +130,14 @@ async def _finish(
     worker_id: str,
     status: JobStatus,
     error_code: str | None,
-) -> None:
-    await session.execute(
+) -> bool:
+    result = await session.execute(
         update(Job)
-        .where(Job.id == job_id, Job.locked_by == worker_id)
+        .where(
+            Job.id == job_id,
+            Job.locked_by == worker_id,
+            Job.status == JobStatus.RUNNING.value,
+        )
         .values(
             status=status.value,
             last_error_code=error_code,
@@ -137,3 +147,4 @@ async def _finish(
         )
     )
     await session.commit()
+    return bool(getattr(result, "rowcount", 0))

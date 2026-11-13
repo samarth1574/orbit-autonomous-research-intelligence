@@ -9,12 +9,13 @@ import asyncio
 import itertools
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -26,12 +27,24 @@ from sqlalchemy.pool import NullPool
 
 from app.auth.principal import Principal
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.main import create_app
-from app.models.jobs import WorkerHeartbeat
-from app.models.research import InvalidTransition, ResearchEvent, ResearchTask, TaskPhase
+from app.models.jobs import Job, JobKind, WorkerHeartbeat
+from app.models.research import (
+    InvalidTransition,
+    ResearchEvent,
+    ResearchMode,
+    ResearchTask,
+    TaskPhase,
+)
+from app.services import research_queries
+from app.services.research import create_task
+from app.tools.base import ToolContext
+from app.tools.registry import ToolRegistry
+from app.workers import queue
 from app.workers.runner import Worker, WorkerConfig
 from tests.db.conftest import as_user
-from tests.db.test_research_db import _run, corpus, engine, settings  # noqa: F401
+from tests.db.test_research_db import _principal, _run, corpus, engine, settings  # noqa: F401
 
 pytestmark = pytest.mark.db
 
@@ -226,3 +239,143 @@ async def test_worker_survives_a_database_interruption(engine: AsyncEngine) -> N
     worker.stop()
     await asyncio.wait_for(running, timeout=5)
     assert calls["n"] > 6  # it kept polling once the database came back
+
+
+# --- leases (audit H1) -------------------------------------------------------------
+
+
+async def _queued_job(engine: AsyncEngine, settings: Settings) -> None:
+    principal = await _principal(engine, "dev-lease")
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        await create_task(
+            session,
+            principal.scope,
+            settings,
+            objective="Assess how AI changes employment in Indian IT services firms.",
+            mode=ResearchMode.QUICK,
+            sources={"documents": True, "academic": False, "web": False},
+            document_ids=[],
+        )
+
+
+async def test_a_lost_lease_stops_the_local_run(
+    engine: AsyncEngine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If another worker took the job over, this worker must stop, not finish it too."""
+    await _queued_job(engine, settings)
+    started, cancelled = asyncio.Event(), asyncio.Event()
+
+    async def long_handler(job: Job, session: AsyncSession) -> None:
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    async def lease_taken(*_: object, **__: object) -> bool:
+        return False
+
+    monkeypatch.setattr(queue, "renew_lease", lease_taken)
+    worker = Worker(
+        async_sessionmaker(engine, expire_on_commit=False),
+        {JobKind.RESEARCH_TASK: long_handler},
+        WorkerConfig(lease_seconds=3),  # renew every second
+        worker_id="worker-a",
+    )
+    assert await asyncio.wait_for(worker.run_once(), timeout=10)
+    assert started.is_set()
+    assert cancelled.is_set()
+    async with AsyncSession(engine) as session:
+        job = await session.scalar(select(Job))
+        assert job is not None
+        assert job.status == "running"  # left to the new owner; not completed here
+
+
+async def test_a_transient_renewal_error_does_not_stop_the_job(
+    engine: AsyncEngine, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _queued_job(engine, settings)
+    calls = {"n": 0}
+    real_renew = queue.renew_lease
+
+    async def flaky_renew(*args: Any, **kwargs: Any) -> bool:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OperationalError("UPDATE jobs", {}, OSError("connection reset"))
+        return await real_renew(*args, **kwargs)
+
+    async def handler(job: Job, session: AsyncSession) -> None:
+        await asyncio.sleep(2.5)
+
+    monkeypatch.setattr(queue, "renew_lease", flaky_renew)
+    worker = Worker(
+        async_sessionmaker(engine, expire_on_commit=False),
+        {JobKind.RESEARCH_TASK: handler},
+        WorkerConfig(lease_seconds=3),
+    )
+    assert await asyncio.wait_for(worker.run_once(), timeout=10)
+    assert calls["n"] >= 2  # it kept renewing after the error
+    async with AsyncSession(engine) as session:
+        job = await session.scalar(select(Job))
+        assert job is not None
+        assert job.status == "succeeded"
+
+
+# --- cancellation (audit H4, H5, M8) -------------------------------------------------
+
+
+async def test_cancel_never_overwrites_a_status_committed_meanwhile(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    await _queued_job(engine, settings)
+    async with AsyncSession(engine, expire_on_commit=False) as stale:
+        task = await stale.scalar(select(ResearchTask))
+        assert task is not None
+        assert task.status == "queued"
+        # Meanwhile the worker finishes the task in another transaction.
+        async with AsyncSession(engine) as other:
+            await other.execute(
+                text("UPDATE research_tasks SET status = 'running' WHERE id = :id"),
+                {"id": task.id},
+            )
+            await other.execute(
+                text("UPDATE research_tasks SET status = 'completed' WHERE id = :id"),
+                {"id": task.id},
+            )
+            await other.commit()
+        with pytest.raises(AppError) as excinfo:
+            await research_queries.cancel(stale, task)
+        assert excinfo.value.details == [{"field": "", "issue": "task_not_cancellable"}]
+    async with AsyncSession(engine) as session:
+        assert await session.scalar(select(ResearchTask.status)) == "completed"
+
+
+async def test_cancellation_during_a_tool_call_is_not_blocked_and_stops_the_run(
+    engine: AsyncEngine,
+    settings: Settings,
+    corpus: Principal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cancel issued while a tool call is in flight must not wait for the node to
+    commit (no row lock is held during external calls), and the next step must not run."""
+    real_execute = ToolRegistry.execute
+    calls: list[str] = []
+
+    async def execute_and_cancel(
+        self: ToolRegistry, name: str, raw_input: dict[str, object], context: ToolContext
+    ) -> Any:
+        calls.append(name)
+        if len(calls) == 2:  # after step 1 wrote events in this node (old code: row locked)
+            async with AsyncSession(engine) as other:
+                await other.execute(text("SET LOCAL lock_timeout = '1s'"))
+                await other.execute(  # raises LockNotAvailable if the row were locked
+                    text("UPDATE research_tasks SET cancel_requested_at = now()")
+                )
+                await other.commit()
+        return await real_execute(self, name, raw_input, context)
+
+    monkeypatch.setattr(ToolRegistry, "execute", execute_and_cancel)
+    task = await _run(engine, settings, corpus)
+    assert (task.status, task.stop_reason) == ("cancelled", "cancelled")
+    assert len(calls) == 2  # the remaining planned steps never ran

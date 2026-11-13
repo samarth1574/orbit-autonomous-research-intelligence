@@ -8,6 +8,7 @@ validated here before anything is persisted ("models propose, code decides").
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -81,15 +82,36 @@ def roles_for(deps: ResearchDeps, task: ResearchTask) -> tuple[ResearchRoles, Ca
 
 
 def record_model_calls(task: ResearchTask, counter: CallCounter) -> None:
-    """Persist this node's model calls and provider-reported token usage."""
+    """Persist the model calls and provider-reported tokens recorded since the last call."""
     used = counter.used - usage_of(task, "model_calls")
-    if used > 0:
+    if used > 0 or counter.input_tokens or counter.output_tokens:
         bump_usage(
             task,
-            model_calls=used,
+            model_calls=max(used, 0),
             input_tokens=counter.input_tokens,
             output_tokens=counter.output_tokens,
         )
+    counter.input_tokens = counter.output_tokens = 0  # recorded; never count twice
+
+
+async def _interrupted(
+    session: AsyncSession, task: ResearchTask, state: ResearchState
+) -> ResearchState | None:
+    """Called before each external (tool or model) call inside a long node.
+
+    Commits pending writes first, so no row lock on the task is held while waiting
+    on the network (a cancel request or another writer never blocks behind a tool
+    call), then stops the node early if cancellation was requested or the hard
+    runtime deadline has passed."""
+    await session.commit()
+    requested = await session.scalar(
+        select(ResearchTask.cancel_requested_at).where(ResearchTask.id == task.id)
+    )
+    if requested is not None:
+        return {"halt": True, "stop_reason": "cancelled"}
+    if now() >= state.get("hard_deadline", float("inf")):
+        return {"halt": True, "stop_reason": "runtime_exceeded", "error_code": "runtime_exceeded"}
+    return None
 
 
 def plan_of(task: ResearchTask) -> ResearchPlan:
@@ -158,11 +180,12 @@ async def validate_input(deps: ResearchDeps, state: ResearchState) -> ResearchSt
         if not 10 <= len(objective) <= 4000:
             return {"halt": True, "stop_reason": "input_rejected", "error_code": "input_rejected"}
         budget = budget_of(task)
-        started = now()
         task.status = (
             TaskStatus.RUNNING.value if task.status != TaskStatus.CANCELLING.value else task.status
         )
         task.started_at = task.started_at or datetime.now(UTC)
+        # Deadlines run from the first start, so a retried job does not get a new budget.
+        started = task.started_at.timestamp()
         await emit(
             session,
             workspace_id=task.workspace_id,
@@ -379,6 +402,10 @@ async def execute_tools(deps: ResearchDeps, state: ResearchState) -> ResearchSta
             extras={"retriever": deps.retriever},
         )
         for step_id in state.get("pending_step_ids", []):
+            halted = await _interrupted(session, task, state)
+            if halted is not None:
+                await session.commit()
+                return {**halted, "raw_items": raw, "pending_step_ids": []}
             step = await session.get(ResearchStep, uuid.UUID(step_id))
             if step is None or step.task_id != task.id or step.tool is None:
                 continue
@@ -1104,6 +1131,18 @@ async def conflict_followup(deps: ResearchDeps, state: ResearchState) -> Researc
     return {"selected_gaps": gaps[:2], "conflict_followup_done": True}
 
 
+def _recency(period: object, timeframe_years: set[str], this_year: int) -> float:
+    """1.0 for a period in the objective's timeframe or the last three years, else 0.7.
+
+    `period` is free text from the extractor ("2024", "FY2023", "2019–2023"); the
+    latest four-digit year in it is used, and text without a year is not recent."""
+    text = str(period or "")
+    if text in timeframe_years:
+        return 1.0
+    years = [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", text)]
+    return 1.0 if years and max(years) >= this_year - 3 else 0.7
+
+
 async def verify_claims(deps: ResearchDeps, state: ResearchState) -> ResearchState:
     async with deps.sessionmaker() as session:
         task = await load_task(session, state)
@@ -1145,7 +1184,23 @@ async def verify_claims(deps: ResearchDeps, state: ResearchState) -> ResearchSta
         )
         timeframe_years = set(A.years(task.objective)) or {str(datetime.now(UTC).year)}
         provider_down = False
+        # On a resumed run (worker crash mid-node), claims verified before the crash
+        # were committed; they are not verified twice.
+        already = set(
+            (
+                await session.scalars(
+                    select(Verification.claim_id).where(Verification.task_id == task.id)
+                )
+            ).all()
+        )
         for claim in claims[: budget.max_claims_verified]:
+            if claim.id in already:
+                continue
+            record_model_calls(task, counter)
+            halted = await _interrupted(session, task, state)
+            if halted is not None:
+                await session.commit()
+                return halted
             linked = set(
                 (
                     await session.scalars(
@@ -1214,12 +1269,8 @@ async def verify_claims(deps: ResearchDeps, state: ResearchState) -> ResearchSta
                     status = A.verification_status(
                         judged, claim_type=claim.claim_type, in_genuine_conflict=claim.id in genuine
                     )
-            period = (claim.scope or {}).get("period")
-            recency = (
-                1.0
-                if period
-                and (period in timeframe_years or int(period) >= datetime.now(UTC).year - 3)
-                else 0.7
+            recency = _recency(
+                (claim.scope or {}).get("period"), timeframe_years, datetime.now(UTC).year
             )
             claim.verification_status = status
             claim.confidence = A.confidence(

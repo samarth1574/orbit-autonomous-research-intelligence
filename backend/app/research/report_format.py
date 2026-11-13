@@ -52,6 +52,18 @@ STATUS_QUALIFIER: dict[str, str] = {
     "insufficient_evidence": "**Insufficient evidence:**",
     "unable_to_verify": "**Could not be verified:**",
 }
+# Status labels a narrator might write itself ("**Verified:**", "Partially supported:",
+# "_Limitation: …"). They are stripped from model text before rendering, so the only
+# status language on a line is the qualifier the backend renders for its claim.
+FORGED_STATUS = re.compile(
+    # a model-written limitation note, e.g. "_Limitation: none_"
+    r"_?(?<![A-Za-z])limitation\s*:[^\n_]*_?|"
+    # a status label, e.g. "**Verified:**" or "Partially supported:"
+    r"\*{0,2}\s*(?<![A-Za-z])(verified|partially\s+supported|"
+    r"contradicted(\s*[—–-]\s*not\s+established)?|unverified|insufficient\s+evidence|"
+    r"could\s+not\s+be\s+verified)\s*:\s*\*{0,2}",
+    re.I,
+)
 # Statuses whose finding must also state its limitation on the same line.
 NEEDS_LIMITATION = frozenset({"partially_supported", "unable_to_verify"})
 LIMITATION_PREFIX = "_Limitation:"

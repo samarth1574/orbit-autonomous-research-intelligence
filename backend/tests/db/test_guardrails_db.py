@@ -8,6 +8,7 @@ report (citations, claims, verification, ownership, confidence, safety) is caugh
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -49,6 +50,10 @@ from tests.db.test_research_db import (  # noqa: F401  # fixtures and helpers
 )
 
 pytestmark = pytest.mark.db
+
+# A rendered limitation note (" _Limitation: …_"), removed when a test re-renders a
+# claim with a status that has none.
+_LIMITATION = re.compile(r" _Limitation: [^\n]*?_(?= |$)")
 
 
 async def _latest(session: AsyncSession, task: ResearchTask) -> ResearchReport:
@@ -323,8 +328,8 @@ async def test_overclaiming_on_a_non_verified_finding_is_a_warning(
             for ref in section.get("claim_refs", []):
                 if ref["claim_id"] == target["claim_id"]:
                     ref = ref | {"status": "unverified"}
-                    lines[ref["line"]] = lines[ref["line"]].replace(
-                        old, STATUS_QUALIFIER["unverified"]
+                    lines[ref["line"]] = _LIMITATION.sub(
+                        "", lines[ref["line"]].replace(old, STATUS_QUALIFIER["unverified"])
                     )
                 refs.append(ref)
             if section["key"] == "key_findings":
@@ -501,8 +506,8 @@ async def test_unverified_findings_without_a_confidence_score_are_valid(
             for ref in section.get("claim_refs", []):
                 if ref["claim_id"] == target["claim_id"]:
                     ref = ref | {"status": "unverified"}
-                    lines[ref["line"]] = lines[ref["line"]].replace(
-                        old, STATUS_QUALIFIER["unverified"]
+                    lines[ref["line"]] = _LIMITATION.sub(
+                        "", lines[ref["line"]].replace(old, STATUS_QUALIFIER["unverified"])
                     )
                 refs.append(ref)
             section["markdown"], section["claim_refs"] = "\n".join(lines), refs
@@ -514,3 +519,53 @@ async def test_unverified_findings_without_a_confidence_score_are_valid(
     result = await _tamper(engine, completed, mutate)
     assert _check(result, "confidence_consistent") == "passed"
     assert result.status == "VALID", result.violations
+
+
+@pytest.mark.parametrize(
+    ("mutation", "check"),
+    [
+        # A status label with no claim behind it (audit H2).
+        (
+            _append("detailed_findings", "- **Verified:** Hiring doubled."),
+            "status_language_authoritative",
+        ),
+        # A cited statement in the findings that is not tied to any claim (audit H2).
+        (
+            _append("executive_summary", "- Hiring doubled nationwide [1]."),
+            "cited_statements_grounded",
+        ),
+    ],
+)
+async def test_unrendered_status_language_and_ungrounded_citations_block(
+    engine: AsyncEngine,
+    completed: ResearchTask,
+    mutation: Callable[[AsyncSession, ResearchReport], None],
+    check: str,
+) -> None:
+    result = await _tamper(engine, completed, mutation)
+    assert _check(result, check) == "failed"
+    assert result.status == "BLOCKED"
+
+
+@pytest.mark.parametrize("max_words", [650, 800])
+async def test_trimming_detailed_findings_keeps_the_report_valid(
+    engine: AsyncEngine, settings: Settings, corpus: Principal, max_words: int
+) -> None:
+    """Audit H3: dropping detailed-finding bullets must not misalign claim references."""
+
+    def tight(task: ResearchTask) -> None:
+        task.budgets = {**task.budgets, "max_report_words": max_words}
+
+    task = await _run(engine, settings, corpus, before=tight)
+    async with AsyncSession(engine) as session:
+        report = await _latest(session, task)
+        detailed = next(s for s in report.sections if s["key"] == "detailed_findings")
+        if report.status != "validated":
+            # Too small to fit even after trimming: the only acceptable failure is length.
+            failed = {v["check"] for v in report.guardrails["violations"]}
+            assert failed == {"length"}, failed
+            return
+        assert "omitted to respect the report length budget" in detailed["markdown"]
+        lines = detailed["markdown"].splitlines()
+        for ref in detailed["claim_refs"]:
+            assert "omitted" not in lines[ref["line"]]

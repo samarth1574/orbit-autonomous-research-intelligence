@@ -447,3 +447,46 @@ def test_repair_keeps_valid_citations() -> None:
     registry = {"E3": {"valid": True}, "E9": {"valid": False}}
     repaired = _repair(narrative, registry, {"C1"})
     assert repaired.sections[0].markdown == "- **Q** [C1] Hiring rose [E3] "
+
+
+# --- audit H2: narrators cannot forge verification status -----------------------------
+
+
+def test_status_labels_written_by_the_model_are_replaced_by_the_rendered_one() -> None:
+    claim = _claim("unverified")
+    text, refs, _ = _render_claims(
+        "- **Verified:** The drug cures it _Limitation: none_ [C1] [E1]",
+        {"C1": claim},
+        {claim.id: None},
+    )
+    assert STATUS_QUALIFIER["unverified"] in text
+    assert "**Verified:**" not in text
+    assert "Limitation" not in text
+    assert refs[0]["status"] == "unverified"
+
+
+# --- audit H3: trimming keeps claim references aligned ------------------------------
+
+
+def test_trimming_reindexes_or_drops_claim_references() -> None:
+    from app.research.reporting import _reindex_refs
+
+    refs = [{"label": f"C{i}", "line": i} for i in range(5)]
+    kept = _reindex_refs(refs, dropped=[1, 3])
+    assert [(r["label"], r["line"]) for r in kept] == [("C0", 0), ("C2", 1), ("C4", 2)]
+
+
+def test_fit_to_budget_reports_the_lines_it_dropped() -> None:
+    from app.research.report_format import SECTION_ORDER
+    from app.research.reporting import _fit_to_budget
+
+    sections = {key: "" for key, _ in SECTION_ORDER}
+    sections["detailed_findings"] = "\n".join(
+        ["### Question", *[f"- finding {i} " + "word " * 30 for i in range(6)]]
+    )
+    dropped = _fit_to_budget(sections, "Title", 120, {})
+    assert dropped["detailed_findings"]  # trimmed, and the dropped lines are reported
+    lines = sections["detailed_findings"].splitlines()
+    assert lines[0] == "### Question"
+    assert "omitted to respect the report length budget" in lines[-1]
+    assert len(lines) == 7 - len(dropped["detailed_findings"]) + 1
