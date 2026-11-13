@@ -69,7 +69,14 @@ def test_valid_production_configuration_is_accepted() -> None:
         ({"clerk_jwks_url": None}, "CLERK_JWKS_URL is required"),
         ({"clerk_authorized_parties": []}, "CLERK_AUTHORIZED_PARTIES is required"),
         ({"cors_allowed_origins": ["*"]}, "CORS_ALLOWED_ORIGINS"),
+        ({"cors_allowed_origins": ["https://orbit.example.test", "*"]}, "CORS_ALLOWED_ORIGINS"),
+        (
+            {"clerk_jwks_url": "http://clerk.example.test/jwks"},
+            "CLERK_JWKS_URL must be an https URL",
+        ),
         ({"postgres_password": "CHANGE_ME"}, "placeholder value"),
+        ({"database_url": "postgresql://orbit:CHANGE_ME@db:5432/orbit"}, "placeholder value"),
+        ({"llm_api_key": "CHANGE_ME"}, "placeholder value"),
     ],
 )
 def test_unsafe_production_configuration_is_refused(
@@ -77,6 +84,56 @@ def test_unsafe_production_configuration_is_refused(
 ) -> None:
     with pytest.raises(ConfigurationError, match=expected):
         ensure_safe_configuration(Settings.model_validate(_production(**overrides)))
+
+
+def test_production_refuses_a_missing_database_password() -> None:
+    # Neither POSTGRES_PASSWORD nor DATABASE_URL set: the built-in placeholder is refused.
+    values = _production()
+    del values["postgres_password"]
+    with pytest.raises(ConfigurationError, match="placeholder value"):
+        ensure_safe_configuration(Settings.model_validate(values))
+
+
+def test_production_reports_every_problem_at_once() -> None:
+    values = _production(dev_auth_enabled=True, cors_allowed_origins=["*"], clerk_issuer=None)
+    with pytest.raises(ConfigurationError) as excinfo:
+        ensure_safe_configuration(Settings.model_validate(values))
+    message = str(excinfo.value)
+    for name in ("DEV_AUTH_ENABLED", "CORS_ALLOWED_ORIGINS", "CLERK_ISSUER"):
+        assert name in message
+
+
+def test_production_from_environment_refuses_dev_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The same refusal through real environment variables, as a deployment sets them.
+    for name, value in {
+        "APP_ENV": "production",
+        "DEV_AUTH_ENABLED": "true",
+        "POSTGRES_PASSWORD": "a-real-password",
+        "CLERK_ISSUER": "https://clerk.example.test",
+        "CLERK_JWKS_URL": "https://clerk.example.test/.well-known/jwks.json",
+        "CLERK_AUTHORIZED_PARTIES": "https://orbit.example.test",
+        "CORS_ALLOWED_ORIGINS": "https://orbit.example.test",
+    }.items():
+        monkeypatch.setenv(name, value)
+    settings = Settings()
+    assert settings.dev_auth_active is False  # never honoured in production, even if enabled
+    with pytest.raises(ConfigurationError, match="DEV_AUTH_ENABLED"):
+        create_app(settings)
+
+
+async def test_worker_refuses_unsafe_production_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.workers import __main__ as worker_main
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DEV_AUTH_ENABLED", "true")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "a-real-password")
+    opened: list[str] = []
+    monkeypatch.setattr(worker_main, "Database", lambda *_: opened.append("database"))
+    with pytest.raises(ConfigurationError, match="DEV_AUTH_ENABLED"):
+        await worker_main.main()
+    assert opened == []  # refused before connecting to anything
 
 
 def test_refusal_message_never_contains_secret_values() -> None:
