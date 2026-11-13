@@ -447,22 +447,39 @@ def _render_claims(
 # Generated sections that may be shortened to respect `max_report_words`, in order.
 # Narrative sections, key findings and limitations are never trimmed here.
 _TRIMMABLE = ("evidence", "claim_verification", "detailed_findings", "conflicts")
-# Room for the citation list that is appended after trimming (≈ 14 words per entry).
-_CITATION_WORDS = 14
 
 
-def _fit_to_budget(sections: dict[str, str], title: str, max_words: int) -> None:
+def _citation_line(number: int, label: str, source: Source) -> str:
+    where = source.url or f"document: {source.title}"
+    return f"{number}. {source.title}. {source.publisher or ''} ({where}) — evidence {label}"
+
+
+def _fit_to_budget(
+    sections: dict[str, str],
+    title: str,
+    max_words: int,
+    sources: dict[str, Source],
+) -> None:
     """Drop trailing bullet items from generated sections until the report fits.
 
     Runs before citations are minted, so dropped items never become citations; a
-    note says how many items were omitted and where to find them."""
+    note says how many items were omitted and where to find them. The count is
+    exact: the citation list is measured with the same formatter that renders it
+    (`[E#]` and `[n]` markers are one word each)."""
 
     def words() -> int:
-        cited = len(set(_MARKER.findall("\n".join(sections.values()))))
-        body = sum(
-            len(heading.split()) + 1 + len(sections[key].split()) for key, heading in SECTION_ORDER
+        cited = dict.fromkeys(_MARKER.findall("\n".join(sections.values())))
+        citations = sum(
+            len(_citation_line(n, label, sources[label]).split())
+            for n, label in enumerate((lab for lab in cited if lab in sources), start=1)
         )
-        return len(title.split()) + 1 + body + cited * _CITATION_WORDS
+        body = sum(
+            len(heading.split()) + 1 + len(sections[key].split())
+            for key, heading in SECTION_ORDER
+            if key != "citations"
+        )
+        citations_heading = len(dict(SECTION_ORDER)["citations"].split()) + 1
+        return len(title.split()) + 1 + body + citations_heading + max(citations, 2)
 
     for key in _TRIMMABLE:
         lines = sections[key].splitlines()
@@ -562,7 +579,12 @@ async def _assemble(
         "reproducibility": "",
         "citations": "",
     }
-    _fit_to_budget(sections, task.title or plan.title, budget_of(task).max_report_words)
+    _fit_to_budget(
+        sections,
+        task.title or plan.title,
+        budget_of(task).max_report_words,
+        {label: src for label, (_, src) in by_label.items()},
+    )
     # Mint citations in order of first appearance; models never choose numbers.
     numbers: dict[str, int] = {}
     citation_sections: dict[str, set[str]] = defaultdict(set)
@@ -589,8 +611,7 @@ async def _assemble(
                 validated_at=datetime.now(UTC),
             )
         )
-        where = src.url or f"document: {src.title}"
-        lines.append(f"{number}. {src.title}. {src.publisher or ''} ({where}) — evidence {label}")
+        lines.append(_citation_line(number, label, src))
     sections["citations"] = "\n".join(lines) or "_No citations._"
 
     def to_numbers(text: str) -> str:

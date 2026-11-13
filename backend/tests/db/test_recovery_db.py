@@ -9,12 +9,18 @@ from typing import Any
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from app.auth.principal import VerifiedIdentity
 from app.core.config import Settings
 from app.models.identity import AuthProvider
+from app.models.jobs import JobKind
 from app.models.research import (
     Claim,
     Evidence,
@@ -28,6 +34,7 @@ from app.services.identity import provision_principal
 from app.services.research import create_task
 from app.workers import queue
 from app.workers.research_handler import ResearchHandler
+from app.workers.runner import Worker
 from tests.db.research_support import checkpointer, research_deps
 
 pytestmark = pytest.mark.db
@@ -152,3 +159,61 @@ async def test_worker_crash_mid_run_resumes_from_checkpoint(
         )
         assert report is not None
         assert report.status == "validated"
+
+
+async def test_a_job_whose_worker_dies_on_its_last_attempt_fails_the_task(
+    engine: AsyncEngine,
+    make_settings: Callable[..., Settings],
+    migrated_database: str,
+    tmp_path: Path,
+) -> None:
+    """A job that keeps killing its worker must not be reclaimed forever."""
+    settings = make_settings(database_url=migrated_database, storage_dir=tmp_path)
+    async with AsyncSession(engine, expire_on_commit=False) as session:
+        principal = await provision_principal(
+            session, VerifiedIdentity(AuthProvider.DEV, "dev-alice")
+        )
+        task, _ = await create_task(
+            session,
+            principal.scope,
+            settings,
+            mode=ResearchMode.QUICK,
+            document_ids=[],
+            objective="Assess how AI affects employment in Indian IT services.",
+            sources={"documents": False, "academic": True, "web": False},
+        )
+        await session.execute(text("UPDATE jobs SET max_attempts = 2"))
+        await session.commit()
+
+    async with checkpointer(migrated_database) as saver:
+        handler = ResearchHandler(research_deps(engine, settings), saver)
+        worker = Worker(
+            async_sessionmaker(engine, expire_on_commit=False), {JobKind.RESEARCH_TASK: handler}
+        )
+        for attempt in (1, 2):  # each worker "dies" holding the lease
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                job = await queue.claim_next(session, f"worker-{attempt}", lease_seconds=60)
+                assert job is not None
+                assert job.attempts == attempt
+                await session.execute(
+                    text("UPDATE jobs SET lease_expires_at = now() - interval '1 second'")
+                )
+                await session.commit()
+
+        assert await worker.reap() == 1
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            assert await queue.claim_next(session, "worker-3", lease_seconds=60) is None
+
+    async with AsyncSession(engine) as session:
+        failed = await session.get(ResearchTask, task.id)
+        assert failed is not None
+        assert (failed.status, failed.error_code) == ("failed", "worker_lost")
+        last = await session.scalar(
+            select(ResearchEvent.type)
+            .where(ResearchEvent.task_id == task.id)
+            .order_by(ResearchEvent.seq.desc())
+            .limit(1)
+        )
+        assert last == "task.failed"
+        job_state = (await session.execute(text("SELECT status, last_error_code FROM jobs"))).one()
+        assert tuple(job_state) == ("failed", "lease_expired")

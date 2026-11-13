@@ -128,8 +128,24 @@ class Worker:
         except (SQLAlchemyError, OSError) as exc:
             logger.warning("heartbeat cleanup failed", extra={"error_type": type(exc).__name__})
 
+    async def reap(self) -> int:
+        """Fail exhausted jobs abandoned by dead workers and run their failure hooks."""
+        async with self._sessionmaker() as session:
+            jobs = await queue.reap_exhausted(session)
+            for job in jobs:
+                handler = self._handlers.get(JobKind(job.kind))
+                hook = getattr(handler, "on_final_failure", None)
+                if hook is not None:
+                    await hook(job, session, "lease_expired")
+                logger.warning(
+                    "job failed after its worker was lost",
+                    extra={"job_id": str(job.id), "kind": job.kind, "attempt": job.attempts},
+                )
+            return len(jobs)
+
     async def run_once(self) -> bool:
         """Claim and run at most one job. Returns True if a job was run."""
+        await self.reap()
         async with self._sessionmaker() as session:
             job = await queue.claim_next(session, self.worker_id, self._config.lease_seconds)
             if job is None:

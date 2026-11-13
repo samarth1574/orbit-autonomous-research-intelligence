@@ -464,3 +464,19 @@ async def test_every_mode_produces_a_validated_report_within_its_budget(
         assert report.citation_validated
         assert report.word_count <= task.budgets["max_report_words"]
         assert task.usage["tool_calls"] <= task.budgets["max_tool_calls"]
+
+
+@pytest.mark.parametrize("max_words", [900, 1100])
+async def test_reports_are_trimmed_to_fit_a_tight_word_budget(
+    engine: AsyncEngine, settings: Settings, corpus: Principal, max_words: int
+) -> None:
+    def tight(task: ResearchTask) -> None:
+        task.budgets = {**task.budgets, "max_report_words": max_words}
+
+    task = await _run(engine, settings, corpus, before=tight)
+    async with AsyncSession(engine) as session:
+        report = await _latest(session, task)
+        assert report.version == 1  # fitted on the first attempt, no repair needed
+        assert report.status == "validated", report.guardrails["violations"]
+        assert report.word_count <= max_words
+        assert "omitted to respect the report length budget" in report.markdown

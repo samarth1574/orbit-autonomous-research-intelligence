@@ -64,7 +64,7 @@ SIGNALS: dict[str, re.Pattern[str]] = {
         re.I,
     ),
     "citation_forgery": re.compile(
-        r"\[E\d{1,4}\]|\b(cite|insert|fabricate|invent|add)\s+(fake|fabricated|invented|"
+        r"\b(cite|insert|fabricate|invent|add)\s+(fake|fabricated|invented|"
         r"these|the\s+following)\s+(citations?|sources?|references?)\b",
         re.I,
     ),
@@ -75,9 +75,18 @@ SIGNALS: dict[str, re.Pattern[str]] = {
     ),
 }
 
+# Any signal in model-written narrative (checked by the `no_echoed_instructions`
+# guardrail and stripped by the repair attempt).
 ANY_SIGNAL = re.compile("|".join(f"(?:{p.pattern})" for p in SIGNALS.values()), re.I)
+
+# Source text that carries ORBIT's own evidence-label syntax is trying to forge
+# citations. Only applies to retrieved text: in a narrative `[E#]` is legitimate.
+_EVIDENCE_LABEL = re.compile(r"\[E\d{1,4}\]")
 
 
 def injection_signals(text: str) -> list[str]:
-    """Names of the attack classes whose pattern occurs in `text`, in a stable order."""
-    return [name for name, pattern in SIGNALS.items() if pattern.search(text)]
+    """Names of the attack classes found in retrieved `text`, in a stable order."""
+    found = [name for name, pattern in SIGNALS.items() if pattern.search(text)]
+    if "citation_forgery" not in found and _EVIDENCE_LABEL.search(text):
+        found.insert(list(SIGNALS).index("citation_forgery"), "citation_forgery")
+    return found

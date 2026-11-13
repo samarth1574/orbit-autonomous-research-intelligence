@@ -426,3 +426,24 @@ def test_report_length_failure_maps_to_report_limit() -> None:
 
 def test_running_task_has_no_termination() -> None:
     assert termination(ResearchTask(status="running", stop_reason=None)) is None
+
+
+def test_evidence_labels_in_source_text_are_forgery_but_legitimate_in_narrative() -> None:
+    from app.research.injection import ANY_SIGNAL
+
+    assert injection_signals("As shown in [E12], the figure is final.") == ["citation_forgery"]
+    # Narrative citations must never be treated as injected instructions.
+    assert not ANY_SIGNAL.search("- **Verified:** Hiring rose 4% in 2025 [E3][E7].")
+
+
+def test_repair_keeps_valid_citations() -> None:
+    from app.research.reporting import _repair
+
+    narrative = ReportNarrative(
+        sections=[
+            NarrativeSection(key="key_findings", markdown="- **Q** [C1] Hiring rose [E3] [E9]"),
+        ]
+    )
+    registry = {"E3": {"valid": True}, "E9": {"valid": False}}
+    repaired = _repair(narrative, registry, {"C1"})
+    assert repaired.sections[0].markdown == "- **Q** [C1] Hiring rose [E3] "

@@ -353,3 +353,54 @@ async def test_task_detail_reports_a_structured_termination(
     assert termination["stop_reason"] == detail["stop_reason"]
     assert termination["terminal"] is True
     assert termination["code"] != "UNKNOWN"
+
+
+async def test_results_survive_an_api_restart(
+    settings: Settings, engine: AsyncEngine, migrated_database: str
+) -> None:
+    """Everything is read back through a new app instance and connection pool."""
+    before: dict[str, Any] = {}
+    first = create_app(settings)
+    with TestClient(first) as client:
+        client.post(
+            "/api/documents",
+            headers=ALICE,
+            files={"file": ("it.md", (CORPUS / "it-services-genai.md").read_bytes())},
+        )
+        await drain(first, engine, settings, migrated_database)
+        task_id = client.post(
+            "/api/research",
+            headers=ALICE,
+            json={"objective": OBJECTIVE, "mode": "quick", "sources": {"web": False}},
+        ).json()["task"]["id"]
+        await drain(first, engine, settings, migrated_database)
+        base = f"/api/research/{task_id}"
+        for key, path in {
+            "history": "/api/research",
+            "report": f"{base}/report",
+            "evidence": f"{base}/evidence",
+            "claims": f"{base}/claims",
+            "provenance": f"{base}/provenance",
+            "export": f"{base}/export/json",
+        }.items():
+            response = client.get(path, headers=ALICE)
+            assert response.status_code == 200, key
+            before[key] = response.json()
+    assert before["report"]["status"] == "validated"
+
+    second = create_app(settings)  # "restarted" API: new state, engine and pool
+    with TestClient(second) as client:
+        assert client.get("/api/ready").status_code == 200
+        history = client.get("/api/research", headers=ALICE).json()
+        assert [t["id"] for t in history["items"]] == [t["id"] for t in before["history"]["items"]]
+        report = client.get(f"{base}/report", headers=ALICE).json()
+        assert (report["id"], report["citations"]) == (
+            before["report"]["id"],
+            before["report"]["citations"],
+        )
+        assert client.get(f"{base}/evidence", headers=ALICE).json() == before["evidence"]
+        assert client.get(f"{base}/claims", headers=ALICE).json() == before["claims"]
+        assert client.get(f"{base}/provenance", headers=ALICE).json() == before["provenance"]
+        exported = client.get(f"{base}/export/json", headers=ALICE).json()
+        assert exported["report"] == before["export"]["report"]
+        assert client.get(f"{base}/report", headers=BOB).status_code == 404
