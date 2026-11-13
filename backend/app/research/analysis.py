@@ -47,12 +47,19 @@ def years(text: str) -> list[str]:
     return sorted(set(_YEAR.findall(text)))
 
 
+# A number that only qualifies a population ("firms with 20 or more employees")
+# is not the quantity a claim asserts.
+_QUALIFIER_AFTER = re.compile(r"\s*(\+|or\s+(more|fewer|less|above|below|over|under)\b)", re.I)
+
+
 def quantities(text: str) -> list[tuple[float, str]]:
     found: list[tuple[float, str]] = []
     for match in _NUMBER.finditer(text):
         raw, unit = match.group(1), (match.group(2) or "").lower()
         if _YEAR.fullmatch(raw) and not unit:
             continue  # a bare year is a period, not a quantity
+        if not unit and _QUALIFIER_AFTER.match(text, match.end()):
+            continue
         found.append((float(raw.replace(",", "")), _UNIT_ALIASES.get(unit, unit)))
     return found
 

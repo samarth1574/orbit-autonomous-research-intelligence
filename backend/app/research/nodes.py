@@ -1204,8 +1204,11 @@ async def verify_claims(deps: ResearchDeps, state: ResearchState) -> ResearchSta
                                     origin="verification",
                                 )
                                 .on_conflict_do_update(
+                                    # Verification decides the relation, but `origin`
+                                    # keeps recording who created the link (extraction
+                                    # provenance is not overwritten).
                                     index_elements=["claim_id", "evidence_id"],
-                                    set_={"relation": j.relation, "origin": "verification"},
+                                    set_={"relation": j.relation},
                                 )
                             )
                     status = A.verification_status(

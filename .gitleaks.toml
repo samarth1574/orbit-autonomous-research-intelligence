@@ -7,11 +7,14 @@ title = "ORBIT"
 useDefault = true
 
 [allowlist]
-description = "Documented throwaway CI database passwords and the CHANGE_ME placeholder"
+description = "Documented throwaway CI database passwords, the CHANGE_ME placeholder and test fixtures"
 regexTarget = "line"
 regexes = [
   '''ci-only-not-a-secret''',
   '''ci-smoke-only-not-a-secret''',
   '''ci-validate-only''',
   '''CHANGE_ME''',
+  # Synthetic Clerk *publishable* key used by frontend/src/config/env.test.ts:
+  # base64 of "example.clerk.accounts.dev$" (publishable keys are public by design).
+  '''pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk''',
 ]

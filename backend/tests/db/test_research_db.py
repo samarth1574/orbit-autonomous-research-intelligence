@@ -27,6 +27,7 @@ from app.models.identity import AuthProvider
 from app.models.research import (
     Citation,
     Claim,
+    ClaimEvidenceLink,
     Evidence,
     GenerationMode,
     ProvenanceEdge,
@@ -612,3 +613,28 @@ async def test_plan_revisions_are_bounded_and_unknown_tools_never_run(
     assert "REVISION" in planner_calls[1].messages[0].content
     assert (task.status, task.stop_reason) == ("failed", "plan_invalid")
     assert task.usage.get("tool_calls", 0) == 0
+
+
+async def test_verification_keeps_the_extraction_origin_of_links(
+    engine: AsyncEngine, settings: Settings, corpus: Principal
+) -> None:
+    task = await _run(engine, settings, corpus)
+    async with AsyncSession(engine) as session:
+        origins = dict(
+            (
+                await session.execute(
+                    select(ClaimEvidenceLink.origin, func.count())
+                    .join(Claim, Claim.id == ClaimEvidenceLink.claim_id)
+                    .where(Claim.task_id == task.id)
+                    .group_by(ClaimEvidenceLink.origin)
+                )
+            ).all()
+        )
+    # Every claim was created from extracted evidence; those links stay "extraction".
+    claims = len({c for c in (await _claim_ids(engine, task))})
+    assert origins.get("extraction", 0) >= claims
+
+
+async def _claim_ids(engine: AsyncEngine, task: ResearchTask) -> list[uuid.UUID]:
+    async with AsyncSession(engine) as session:
+        return list((await session.scalars(select(Claim.id).where(Claim.task_id == task.id))).all())

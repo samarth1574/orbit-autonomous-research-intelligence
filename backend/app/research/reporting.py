@@ -990,18 +990,25 @@ def reproducibility(deps: ResearchDeps, task: ResearchTask) -> dict[str, Any]:
     }
 
 
+def _counts(values: dict[str, Any]) -> str:
+    """`{"partially_supported": 5}` → "5 partially supported", largest first."""
+    items = sorted(values.items(), key=lambda kv: (-int(kv[1]), kv[0]))
+    return ", ".join(f"{v} {str(k).replace('_', ' ')}" for k, v in items) or "none"
+
+
 def _quality_markdown(q: dict[str, Any]) -> str:
     cov, div, ver = q["coverage"], q["source_diversity"], q["verification"]
-    statuses = ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in ver.items()) or "none"
+    conflicts = q["counts"]["conflicts"]
+    by_type = q["conflicts"]["by_type"]
     return "\n".join(
         [
             f"- **Coverage:** {cov['answered']}/{cov['sub_questions_total']} sub-questions"
             f" answered (mean coverage {cov['ratio']:.2f})",
-            f"- **Sources:** {div['sources']} from {div['publishers']} publishers;"
-            f" categories {div['categories'] or 'none'}",
+            f"- **Sources:** {div['sources']} from {div['publishers']} publishers"
+            f" ({_counts(div['categories'] or {})})",
             f"- **Source quality (heuristic mean):** {q['source_quality']['mean']:.2f}",
-            f"- **Claims:** {q['counts']['claims']} ({statuses})",
-            f"- **Conflicts:** {q['counts']['conflicts']} {q['conflicts']['by_type'] or ''}",
+            f"- **Claims:** {q['counts']['claims']} ({_counts(ver)})",
+            f"- **Conflicts:** {conflicts}" + (f" ({_counts(by_type)})" if by_type else ""),
             f"- **Overall confidence:** {q['confidence']['overall']:.2f}",
         ]
     )

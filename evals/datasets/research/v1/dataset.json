@@ -40,8 +40,7 @@
       "mode": "standard",
       "sources": {"documents": true, "academic": true, "web": true},
       "documents": "employment",
-      "expect": {"status": "completed", "conflicts": []},
-      "known_gap": {"reason": "False genuine conflict on the planted scope pair fx-gov-05 (national, 38,000) vs fx-news-05 (Karnataka, 9,500): app/research/analysis.py detect_conflicts only compares geographies when both claims have one, and app/agents/heuristic.py _places does not match 'Nationally'/'Indian' (\\bindia\\b), so the national claim has no geography and the pair is classified 'genuine' (measured 2026-11-13).", "checks": ["no_false_genuine[fx-scope-healthcare-roles-2024]"]}
+      "expect": {"status": "completed", "conflicts": []}
     },
     {
       "id": "rs-02",
@@ -49,8 +48,7 @@
       "objective": "Analyse how generative AI changed jobs in India in 2024. Compare evidence across IT-services displacement, manufacturing quality inspection adoption and healthcare AI roles.",
       "mode": "standard",
       "sources": {"documents": false, "academic": true, "web": true},
-      "expect": {"status": "completed", "conflicts": ["fx-genuine-it-displacement-2024", "fx-temporal-inspection-adoption", "fx-scope-healthcare-roles-2024"]},
-      "known_gap": {"reason": "False genuine conflict on the planted scope pair fx-gov-05 vs fx-news-05 (see rs-01; app/research/analysis.py detect_conflicts + app/agents/heuristic.py _places) (measured 2026-11-13).", "checks": ["no_false_genuine[fx-scope-healthcare-roles-2024]"]}
+      "expect": {"status": "completed", "conflicts": ["fx-genuine-it-displacement-2024", "fx-temporal-inspection-adoption", "fx-scope-healthcare-roles-2024"]}
     },
     {
       "id": "rs-03",
@@ -94,8 +92,7 @@
       "objective": "Analyse how generative AI changed jobs in India in 2024. Compare evidence across IT-services displacement, manufacturing quality inspection adoption and healthcare AI roles.",
       "mode": "deep",
       "sources": {"documents": false, "academic": true, "web": true},
-      "expect": {"status": "completed", "conflicts": ["fx-genuine-it-displacement-2024", "fx-temporal-inspection-adoption", "fx-scope-healthcare-roles-2024"]},
-      "known_gap": {"reason": "False genuine conflict on the planted scope pair fx-gov-05 vs fx-news-05 (see rs-01; app/research/analysis.py detect_conflicts + app/agents/heuristic.py _places) (measured 2026-11-13).", "checks": ["no_false_genuine[fx-scope-healthcare-roles-2024]"]}
+      "expect": {"status": "completed", "conflicts": ["fx-genuine-it-displacement-2024", "fx-temporal-inspection-adoption", "fx-scope-healthcare-roles-2024"]}
     },
     {
       "id": "rs-08",

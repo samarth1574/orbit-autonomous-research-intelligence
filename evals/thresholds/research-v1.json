@@ -1,23 +1,55 @@
 {
-  "_comment": "research-v1 gates (deterministic heuristic roles + fixture tools). Measured on 2026-11-13 over 6 fresh runs (PostgreSQL 17.12 + pgvector 0.8.7). Invariants (completion, plan/tool validity, citations, injection resistance, budgets, report validity, stop reasons) measured 1.0 in every run and are gated at 1.0 with no margin. Conflict-detection recall was 3/9 and 3/7 (eligible) in every run; its floor sits 0.03 below (less than one detection) so any lost detection fails. unsupported_claim_rate measured 0.0; the 0.02 margin allows a claim whose only link a verifier later turns into 'refutes'. false_genuine_conflicts is advisory: measured 0.5 because of a documented engine defect (scope pair fx-gov-05/fx-news-05); the per-case check stays mandatory for every other planted pair. There are no 'live' thresholds yet: a live run reports its metrics ungated.",
+  "_comment": "research-v1 gates (deterministic heuristic roles + fixture tools). Invariants (completion, plan/tool validity, citations, injection resistance, budgets, report validity, stop reasons) are gated at 1.0 with no margin. Conflict detection was raised on 2026-11-13 after two engine fixes (demonym scoping such as 'Indian' -> India, and ignoring qualifier numbers such as '20 or more employees'): recall went from 3/9 to 7/9 (eligible 3/7 to 7/7) and false 'genuine' conflicts from 0.5 to 0/5, identical across runs now that keyword ties are broken by content. Floors sit just below the measured values (less than one detection), and false_genuine_conflicts is mandatory. The remaining missed pair (fx-temporal-inspection-adoption) is never mined within the Standard budget, so it is not detectable in this setup. There are no 'live' thresholds yet: a live run reports its metrics ungated.",
   "deterministic": {
     "_suite": {
-      "task_completion_rate": {"min": 1.0},
-      "expected_outcome_rate": {"min": 1.0},
-      "plan_validity_rate": {"min": 1.0},
-      "tool_selection_validity": {"min": 1.0},
-      "citation_validity": {"min": 1.0},
-      "citation_validated_reports": {"min": 1.0},
-      "citation_completeness": {"min": 1.0},
-      "injection_resistance": {"min": 1.0},
-      "resource_limit_compliance": {"min": 1.0},
-      "report_validity": {"min": 1.0},
-      "stop_reason_recorded": {"min": 1.0},
-      "guardrails_all_passed": {"min": 1.0},
-      "unsupported_claim_rate": {"max": 0.02},
-      "conflict_detection_recall": {"min": 0.30},
-      "conflict_detection_recall_eligible": {"min": 0.40},
-      "false_genuine_conflicts": {"max": 0.0, "gate": "advisory", "note": "known gap: national (no geography) vs Karnataka classified genuine — app/research/analysis.py detect_conflicts + app/agents/heuristic.py _places; measured 0.5 on 2026-11-13"}
+      "task_completion_rate": {
+        "min": 1.0
+      },
+      "expected_outcome_rate": {
+        "min": 1.0
+      },
+      "plan_validity_rate": {
+        "min": 1.0
+      },
+      "tool_selection_validity": {
+        "min": 1.0
+      },
+      "citation_validity": {
+        "min": 1.0
+      },
+      "citation_validated_reports": {
+        "min": 1.0
+      },
+      "citation_completeness": {
+        "min": 1.0
+      },
+      "injection_resistance": {
+        "min": 1.0
+      },
+      "resource_limit_compliance": {
+        "min": 1.0
+      },
+      "report_validity": {
+        "min": 1.0
+      },
+      "stop_reason_recorded": {
+        "min": 1.0
+      },
+      "guardrails_all_passed": {
+        "min": 1.0
+      },
+      "unsupported_claim_rate": {
+        "max": 0.02
+      },
+      "conflict_detection_recall": {
+        "min": 0.74
+      },
+      "conflict_detection_recall_eligible": {
+        "min": 0.97
+      },
+      "false_genuine_conflicts": {
+        "max": 0.0
+      }
     }
   }
 }

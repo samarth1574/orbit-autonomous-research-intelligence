@@ -137,9 +137,40 @@ def _sectors(objective: str) -> list[str]:
     return [p.strip() for p in parts if 0 < len(p.split()) <= 4][:6]
 
 
+# Adjectival forms map to their place, so "Indian hospitals" scopes a claim to India.
+_DEMONYMS = {
+    "indian": "india",
+    "chinese": "china",
+    "european": "europe",
+    "african": "africa",
+    "asian": "asia",
+    "american": "united states",
+    "british": "united kingdom",
+    "japanese": "japan",
+    "brazilian": "brazil",
+    "keralan": "kerala",
+    "gujarati": "gujarat",
+    "assamese": "assam",
+}
+
+
 def _places(text: str) -> list[str]:
+    """Places a sentence is scoped to; sub-national places first (most specific)."""
     lower = text.lower()
-    return [p.title() for p in sorted(_KNOWN_PLACES) if re.search(rf"\b{re.escape(p)}\b", lower)]
+    found = {p for p in _KNOWN_PLACES if re.search(rf"\b{re.escape(p)}\b", lower)}
+    found |= {place for word, place in _DEMONYMS.items() if re.search(rf"\b{word}\b", lower)}
+    broad = {
+        "india",
+        "china",
+        "europe",
+        "africa",
+        "asia",
+        "united states",
+        "united kingdom",
+        "japan",
+        "brazil",
+    }
+    return [p.title() for p in sorted(found, key=lambda p: (p in broad, p))]
 
 
 class HeuristicRoles:

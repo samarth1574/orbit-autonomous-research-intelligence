@@ -200,3 +200,24 @@ def test_mode_budgets_never_exceed_hard_caps_and_grow_with_depth() -> None:
     assert deep.conflict_followups
     assert not quick.conflict_followups
     assert Budget.from_dict(standard.as_dict()) == standard
+
+
+def test_qualifier_numbers_are_not_the_claimed_quantity() -> None:
+    from app.research.analysis import quantities
+
+    text = (
+        "Among firms with 20 or more employees, automation displaced 48,000 jobs in 2024;"
+        " plants of 500+ staff saw the most change."
+    )
+    assert quantities(text) == [(48000.0, "jobs")]
+
+
+def test_demonyms_scope_claims_to_their_place_most_specific_first() -> None:
+    from app.agents.heuristic import _places
+
+    assert _places("Nationally, Indian hospitals created 38,000 roles in 2024.") == ["India"]
+    assert _places("Hospitals in Karnataka's capital Bengaluru, India, hired 9,500.") == [
+        "Bengaluru",
+        "Karnataka",
+        "India",
+    ]

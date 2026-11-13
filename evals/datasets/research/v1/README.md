@@ -36,5 +36,12 @@ retrieved injections flagged and never followed; no `genuine` conflict across a
 planted temporal or scope pair. Detecting each expected planted conflict with
 the right type is advisory (measured as recall).
 
-Known gap (2026-11-13): `rs-01`, `rs-02`, `rs-07` classify the fixture scope
-pair (national vs Karnataka) as `genuine` — see `known_gap` in `dataset.json`.
+Fixed gap (2026-11-13): `rs-01`, `rs-02` and `rs-07` used to classify the
+fixture scope pair (national vs Karnataka) as `genuine`, because "Indian"
+was not recognised as a place and only claims that both named a geography were
+scope-compared; the planted IT-services pair was missed because the first
+number in its sentences was the qualifier "20 or more employees". Both are
+fixed in the engine (demonym scoping, qualifier numbers ignored), the
+`known_gap` entries are removed and `false_genuine_conflicts` is mandatory.
+The temporal pair `fx-temporal-inspection-adoption` is still not mined within
+the Standard budget in `rs-02`/`rs-07`, so it cannot be detected there.
