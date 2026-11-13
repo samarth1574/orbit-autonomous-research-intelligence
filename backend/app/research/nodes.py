@@ -81,9 +81,15 @@ def roles_for(deps: ResearchDeps, task: ResearchTask) -> tuple[ResearchRoles, Ca
 
 
 def record_model_calls(task: ResearchTask, counter: CallCounter) -> None:
+    """Persist this node's model calls and provider-reported token usage."""
     used = counter.used - usage_of(task, "model_calls")
     if used > 0:
-        bump_usage(task, model_calls=used)
+        bump_usage(
+            task,
+            model_calls=used,
+            input_tokens=counter.input_tokens,
+            output_tokens=counter.output_tokens,
+        )
 
 
 def plan_of(task: ResearchTask) -> ResearchPlan:

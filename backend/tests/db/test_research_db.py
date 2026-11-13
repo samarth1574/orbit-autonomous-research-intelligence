@@ -38,8 +38,9 @@ from app.models.research import (
     ResearchTask,
     Verification,
 )
+from app.providers.base import Usage
 from app.providers.embeddings import DeterministicHashEmbedding
-from app.providers.scripted import ScriptedLLMProvider
+from app.providers.scripted import ScriptedLLMProvider, ScriptedResponse
 from app.rag.detect import MARKDOWN
 from app.rag.ingestion import ingest_document
 from app.rag.retrieval import Retriever
@@ -581,9 +582,16 @@ async def _run_live(
 async def test_model_call_budget_halts_a_live_run(
     engine: AsyncEngine, settings: Settings, corpus: Principal
 ) -> None:
-    provider = ScriptedLLMProvider([_analysis(), _plan("knowledge_base_search")])
+    provider = ScriptedLLMProvider(
+        [
+            ScriptedResponse(_analysis(), usage=Usage(input_tokens=120, output_tokens=30)),
+            _plan("knowledge_base_search"),
+        ]
+    )
     task = await _run_live(engine, settings, corpus, provider, max_model_calls=1)
     assert len(provider.calls) == 1  # the second call was refused before reaching the model
+    # Provider-reported token usage is recorded with the call (no cost estimate is made).
+    assert (task.usage["input_tokens"], task.usage["output_tokens"]) == (120, 30)
     assert (task.status, task.stop_reason, task.error_code) == (
         "failed",
         "budget_exhausted:max_model_calls",

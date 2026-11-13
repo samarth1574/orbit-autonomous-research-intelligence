@@ -57,14 +57,22 @@ class ModelBudgetExceeded(Exception):
 
 
 class CallCounter:
+    """Model calls (budgeted) and the provider-reported tokens they used."""
+
     def __init__(self, limit: int, used: int = 0) -> None:
         self.limit = limit
         self.used = used
+        self.input_tokens = 0
+        self.output_tokens = 0
 
     def take(self) -> None:
         if self.used >= self.limit:
             raise ModelBudgetExceeded("max_model_calls")
         self.used += 1
+
+    def add_tokens(self, input_tokens: int, output_tokens: int) -> None:
+        self.input_tokens += max(0, input_tokens)
+        self.output_tokens += max(0, output_tokens)
 
 
 def _evidence_block(evidence: Sequence[EvidenceView]) -> str:
@@ -111,6 +119,7 @@ class LLMRoles:
             model=self._models[role],
             max_tokens=max_tokens,
         )
+        self._counter.add_tokens(result.usage.input_tokens, result.usage.output_tokens)
         return result.value
 
     async def understand(self, objective: str) -> ObjectiveAnalysis:

@@ -1,6 +1,6 @@
 # ORBIT — Known Limitations
 
-_Last updated: 2026-11-13 (Phases 3–10)._ Update this file at the end of every
+_Last updated: 2026-11-13 (Phases 3–12)._ Update this file at the end of every
 phase. Nothing is hidden here: if a behaviour is not tested, it is listed
 under "Unverified behaviour".
 
@@ -24,8 +24,9 @@ under "Unverified behaviour".
   by killing a worker inside `verify_claims`). A node that was mid-way when
   the worker died re-runs from its start (the recovery test checks that no
   evidence or claims are duplicated; idempotency of every node under every
-  crash point is not proven). A job that exhausts its attempts fails with
-  `worker_lost`.
+  crash point is not proven). A job whose lease expires on its final attempt
+  is failed (`lease_expired`) and its task marked `worker_lost`; the worker
+  loop survives database interruptions with capped backoff.
 - **The deterministic provider is not research quality.** It exists for
   tests and the demo, and its output is always labelled.
 - **Web search uses the Brave Search API** (key required); without a key the
@@ -47,6 +48,23 @@ under "Unverified behaviour".
 - **Local models download on first use** (~150 MB into `var/models`).
 - **Conflict classification is rule-based** in both modes (scope and period are compared before
   values); no LLM conflict classifier yet.
+- **Prompt-injection signals are pattern-based** (nine attack classes, tuned to
+  model-directed phrasing so that ordinary research prose is not flagged).
+  Paraphrased, encoded or non-English instructions can evade them; the
+  architectural controls (planner never sees retrieved text, read-only tool
+  allowlist, escaped untrusted blocks, label-only references, backend-rendered
+  verification status) do not depend on detection.
+- **Verification alignment is checked structurally.** The backend renders each
+  finding's status qualifier and limitation and the validator checks they are
+  present and current; whether free-form LLM prose around a finding stays
+  faithful to it is checked only for assertive wording (a warning-level
+  check), not semantically.
+- **Reports are fitted to their word budget by dropping trailing items** from
+  generated lists (evidence, claim verification, detailed findings,
+  conflicts); omitted items stay in the Evidence Explorer and the JSON export
+  and the report says how many were omitted.
+- **Exports require a validated report** (blocked reports return 409); a
+  blocked report stays viewable in the UI with its guardrail results.
 - **Deterministic mode uses synthetic fixtures** for academic and web search (clearly labelled
   publishers on example.org/.com domains); live mode uses arXiv, Semantic Scholar and Brave.
 - **No per-tool rate limits** (`ToolSpec` has no rate-limit field yet).
