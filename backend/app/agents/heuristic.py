@@ -85,7 +85,34 @@ _KNOWN_PLACES = {
     "japan",
     "brazil",
 }
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])")
+# Sentence boundaries. A paragraph break, or a line that starts a Markdown/HTML
+# block (list item, heading, quote, table row, tag), always ends a sentence, so
+# a claim extracted from an uploaded document never spans paragraphs or markup
+# (a multi-line claim would break the report's list structure).
+_SENTENCE = re.compile(
+    r"(?<=[.!?])\s+(?=[A-Z0-9\"'])"
+    r"|\s*\n[ \t]*\n\s*"
+    r"|\s*\n(?=[ \t]*(?:[-*+>#|<]|\d+[.)][ \t]))"
+)
+_HEADING_LINE = re.compile(r"(?m)^(#{1,6}[ \t][^\n]*)\n")
+_BLOCK_PREFIX = re.compile(r"^(?:[-*+>]+|\d+[.)])[ \t]+")
+_MARKUP = re.compile(r"<[A-Za-z/!][^>]*>")
+
+
+def _sentences(text: str) -> list[str]:
+    """Prose sentences of an evidence text, each a verbatim span of it.
+
+    List/quote markers are dropped; headings and fragments containing raw HTML
+    are skipped (markup is never a claim, and is never quoted as one).
+    """
+    sentences: list[str] = []
+    for raw in _SENTENCE.split(_HEADING_LINE.sub(r"\1\n\n", text)):
+        sentence = _BLOCK_PREFIX.sub("", raw.strip())
+        if sentence and not sentence.startswith("#") and not _MARKUP.search(sentence):
+            sentences.append(sentence)
+    return sentences
+
+
 _ASSERTION = re.compile(
     r"\b(fell|rose|grew|increased|decreased|declined|dropped|doubled|reported|found|"
     r"showed|estimated|expected|projected|reached|accounted|created|eliminated)\b",
@@ -219,7 +246,7 @@ class HeuristicRoles:
         drafts: list[ClaimDraft] = []
         for item in evidence:
             scored: list[tuple[float, str]] = []
-            for sentence in _SENTENCE.split(item.text):
+            for sentence in _sentences(item.text):
                 sentence = sentence.strip()
                 if not 8 <= len(sentence.split()) <= 70:
                     continue
@@ -277,7 +304,7 @@ class HeuristicRoles:
         judgments: list[EvidenceJudgment] = []
         for item in evidence:
             best_sentence, best = "", 0.0
-            for sentence in _SENTENCE.split(item.text):
+            for sentence in _sentences(item.text):
                 value = A.containment(claim_terms, A.terms(sentence))
                 if value > best:
                     best_sentence, best = sentence.strip(), value
