@@ -4,118 +4,101 @@ _Last updated: 2026-11-13_
 
 ## Current phase
 
-**Phase 0 — GitHub and local foundation** · Done (verified 2026-11-13)
-
-Next: **Phase 1 — Architecture and contracts** · Not started
+| Phase | Status |
+|---|---|
+| 0 — GitHub and local foundation | Done (verified 2026-11-13) |
+| 1 — Architecture and contracts | Done (2026-11-13) |
+| 2 — Backend foundation | **In progress** |
+| 3 onward | Not started; Phase 3 is blocked on Docker (see Blockers) |
 
 ## Repository
 
 | Item | Value |
 |---|---|
-| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence |
+| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private) |
 | Local path | `~/Orbit` |
 | Branch | `main` |
 | Initial commit | `2d02cdc` — `chore: initialize ORBIT repository` |
-| Visibility | Private (changed from public on 2026-11-13 at the owner's request) |
-| Description | Set on GitHub to the description in the brief |
-| Backed up on GitHub | Yes — verified on `origin/main` with `scripts/repo-health-check.sh` after every push |
+| Backed up on GitHub | Verified on `origin/main` with `scripts/repo-health-check.sh` after every push |
 | Commit identity | `samarth1574` only; no co-author or tool attribution lines |
-| Latest commit | Run `git log -1`; `scripts/repo-health-check.sh` confirms it matches GitHub |
 
 ## Completed
 
-- Environment inspected (see below).
-- Remote repository confirmed: exists, was empty, and the authenticated GitHub
-  CLI account `samarth1574` has admin rights.
-- Local clone at `~/Orbit` with `origin` pointing at the remote; branch `main`.
-- Foundation files created: `.gitignore`, `.gitattributes`, `.env.example`,
-  `README.md`, `LICENSE` (MIT), `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md`,
-  `CONTRIBUTING.md`, `docs/project-brief.md`.
-- `scripts/scan-secrets.sh` written and tested in a scratch repository: every
-  planted fake secret was detected, no matched values were printed, and
-  placeholders and kebab-case words were not flagged.
-- Initial commit `2d02cdc` created from explicitly staged paths after a clean
-  secrets scan and `git diff --cached --check`.
-- Repository set to private and its description set, via the GitHub CLI.
-- `scripts/repo-health-check.sh` written, tested and committed.
-- First push: the agent's initial push was blocked by its permission policy.
-  The owner then allowed exactly `git push origin main` and
-  `git push -u origin main` for this project (in the git-ignored
-  `.claude/settings.local.json`; force pushes still need approval). Pushed and
-  verified on 2026-11-13.
+**Phase 0**
+
+- Remote repository confirmed and switched to private; description set.
+- Local clone at `~/Orbit`; foundation files; secrets scan
+  (`scripts/scan-secrets.sh`) and health check (`scripts/repo-health-check.sh`),
+  both tested.
+- Pushes from the agent are allowed only as exactly `git push origin main` /
+  `git push -u origin main` (git-ignored `.claude/settings.local.json`).
 - **History rewrite (2026-11-13, owner's request):** co-author trailers were
-  removed from the three Phase 0 commit messages. Only the messages changed;
-  file trees, dates, author and committer are identical. Force-pushed with
-  `--force-with-lease`. Hashes changed `25444b8 → 2d02cdc`,
-  `b4993f0 → 5dc8df6`, `4297e68 → 2c75484`. A clone made before the rewrite
-  must be re-cloned or reset to `origin/main`.
+  removed from the Phase 0 commit messages. Only the messages changed; trees,
+  dates, author and committer are identical. Hashes changed
+  `25444b8 → 2d02cdc`, `b4993f0 → 5dc8df6`, `4297e68 → 2c75484`. A clone
+  made before the rewrite must be re-cloned or reset to `origin/main`.
+
+**Phase 1**
+
+- `docs/architecture.md`: context, components, module layout, key flows,
+  isolation model, conventions, decision index.
+- `docs/database-design.md`, `docs/api-design.md`, `docs/research-engine.md`,
+  `docs/security-model.md`, `docs/known-limitations.md`,
+  `docs/dependency-baseline.md`.
+- `docs/decisions/` README plus ADRs 0001–0008.
+- Cross-document consistency pass on shared identifiers: `stop_reason`,
+  per-task SSE sequence IDs, task statuses (including transient
+  `cancelling`), plan-revision storage, `X-Dev-User` dev identity header,
+  production startup refusals, and rate-limit values (API design is
+  authoritative). All relative links resolve. The pass covered these shared
+  names and numbers, not a line-by-line review of every document.
+- Dependency baseline checked against PyPI, npm, GitHub and nodejs.org.
 
 ## In progress
 
-- Nothing. Phase 1 has not started.
+- Phase 2 — backend foundation (FastAPI app, settings, logging, errors,
+  health/readiness, database session lifecycle, Alembic, tests, CI).
 
 ## Last successful test run
 
-- 2026-11-13 — `scripts/scan-secrets.sh` self-test in a scratch repository: pass.
-- 2026-11-13 — `scripts/scan-secrets.sh` on this repository before the first
-  commit: clean.
-- 2026-11-13 — `scripts/repo-health-check.sh --offline`: failure paths verified
-  (uncommitted file, wrong remote, planted secret, bad argument).
-- 2026-11-13 — `scripts/repo-health-check.sh` (online, after the push): OK,
-  all 8 checks pass; local `HEAD` matches `origin/main`.
-- 2026-11-13 — after the history rewrite: health check OK; GitHub API shows
-  every commit authored and committed by `samarth1574`, no attribution lines,
-  and `samarth1574` as the only contributor.
+- 2026-11-13 — `scripts/repo-health-check.sh`: OK.
+- 2026-11-13 — backend: 49 tests pass; ruff, ruff format and mypy (strict)
+  clean.
 
 ## Environment (inspected 2026-11-13)
 
 | Tool | Status |
 |---|---|
 | OS | macOS 14.5, Apple silicon (arm64) |
-| git | 2.39.3 |
-| GitHub CLI | 2.92.0, authenticated as `samarth1574` (scopes: repo, workflow, read:org, gist) |
+| git / GitHub CLI | 2.39.3 / 2.92.0, authenticated as `samarth1574` |
 | Python | 3.13.1 (Homebrew) |
-| Node.js | 25.3.0 with npm and pnpm (25 is not an LTS release) |
-| Homebrew | Installed |
+| uv | 0.13.8. A Homebrew install was started; this session used a copy in its own scratch environment |
+| Node.js | 25.3.0 with npm and pnpm (not LTS; LTS is 26.13.1) |
 | Docker | **Not installed** |
-| uv | Not installed |
 | gitleaks | Not installed |
-| Free disk space | **About 6.7 GB (97% used)** |
+| Free disk space | **About 6.7 GB (97% used)**; the backend virtualenv uses about 150 MB |
 
 ## Deviations from the brief
 
-1. **Remote repository pre-existed.** The owner created it before Phase 0
-   started; it was not re-created.
-2. **Local path is `~/Orbit`**, the folder this work session is bound to, rather
-   than `~/Projects/orbit` (which did not exist). Git stores no absolute paths,
-   so the folder can be moved later without affecting the repository.
-3. **Visibility.** The repository was created public; it was switched to
-   private before the first push, as the brief requires. Steps for going public
-   after the final audit are in `IMPLEMENTATION_PLAN.md` (appendix).
+1. **Remote repository pre-existed**; it was not re-created.
+2. **Local path is `~/Orbit`** rather than `~/Projects/orbit`.
+3. **Visibility** was switched from public to private before the first push.
+4. **Module layout** adds `app/auth/`, `app/providers/` and `app/tools/` to
+   the suggested structure (reasons in `docs/architecture.md` §4).
+5. **Durable execution uses a PostgreSQL job queue, not Redis** (ADR 0002).
 
 ## Blockers and risks
 
-1. **Docker is not installed.** Required from Phase 3 (PostgreSQL + pgvector via
-   Docker Compose). Phases 1 and 2 can proceed without it. Options: Docker
-   Desktop, OrbStack or Colima.
-2. **Low disk space.** Docker, dependencies and browser test binaries will need
-   several more GB. Free space before Phase 3.
-3. **Node.js 25 is not LTS.** Pin the current LTS for the frontend in Phase 9.
-4. **Credentials needed later:** a Clerk development instance (Phase 3) and
-   optionally LLM/embedding keys (Phase 5+). The owner adds them to the local
-   `.env`; they are never shared in chat or committed.
-5. **No dedicated secret scanner locally.** The dependency-free pattern scanner
-   is used for now; gitleaks is added to CI no later than Phase 11.
+1. **Docker is not installed.** Required from Phase 3 (PostgreSQL + pgvector).
+   Phases 1, 2 and 5 can proceed without it. Options: Docker Desktop,
+   OrbStack or Colima.
+2. **Low disk space** (about 6.7 GB free). Free space before Phase 3.
+3. **Credentials needed later:** a Clerk development instance (Phase 3);
+   optional LLM/embedding/search keys (Phase 5+). The owner adds them to the
+   local `.env`; they are never shared in chat or committed.
+4. **Node.js 25 is not LTS.** Pin the LTS in Phase 9.
 
 ## Next exact action
 
-Start Phase 1 — Architecture and contracts:
-
-1. Check official documentation for current stable versions of the planned
-   stack and record the dependency baseline.
-2. Write `docs/architecture.md`, `docs/database-design.md`,
-   `docs/api-design.md`, `docs/research-engine.md` and
-   `docs/security-model.md`.
-3. Record ADRs in `docs/decisions/` and start `docs/known-limitations.md`.
-4. Check the docs against the Phase 1 acceptance criteria, then commit, push
-   and run `scripts/repo-health-check.sh`.
+Finish Phase 2: backend README, CI workflow, `.env.example` additions, then
+commit, push and confirm CI is green.

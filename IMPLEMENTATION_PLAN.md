@@ -16,8 +16,8 @@ running something, not by the existence of files.
 | Phase | Name | Status | Depends on |
 |---|---|---|---|
 | 0 | GitHub and local foundation | Done | — |
-| 1 | Architecture and contracts | Not started | 0 |
-| 2 | Backend foundation | Not started | 1 |
+| 1 | Architecture and contracts | Done | 0 |
+| 2 | Backend foundation | In progress | 1 |
 | 3 | Database and identity | Not started | 2 · Docker · Clerk dev keys |
 | 4 | Document ingestion and RAG | Not started | 3 |
 | 5 | AI model/provider layer | Not started | 2 (embedding interface shared with 4) |
@@ -80,7 +80,7 @@ Acceptance criteria:
 
 ## Phase 1 — Architecture and contracts
 
-**Status:** Not started · **Depends on:** Phase 0
+**Status:** Done (2026-11-13) · **Depends on:** Phase 0
 
 Deliverables:
 
@@ -95,16 +95,16 @@ Deliverables:
 
 Acceptance criteria:
 
-- [ ] Every core entity in the brief (Part 4.2) is either modelled or explicitly merged/deferred with a reason
-- [ ] Every private table has an enforceable workspace relationship
-- [ ] Every endpoint lists its authentication and workspace-ownership rule
-- [ ] Research graph defines hard limits for Quick, Standard and Deep
-- [ ] Security model covers every item in brief Part 11
-- [ ] Docs are internally consistent (names of entities, endpoints and env variables match)
+- [x] Every core entity in the brief (Part 4.2) is either modelled or explicitly merged/deferred with a reason
+- [x] Every private table has an enforceable workspace relationship
+- [x] Every endpoint lists its authentication and workspace-ownership rule
+- [x] Research graph defines hard limits for Quick, Standard and Deep
+- [x] Security model covers every item in brief Part 11
+- [x] Docs are internally consistent on shared names, enums and limits (cross-checked; see PROJECT_STATUS.md)
 
 ## Phase 2 — Backend foundation
 
-**Status:** Not started · **Depends on:** Phase 1
+**Status:** In progress · **Depends on:** Phase 1
 
 Deliverables: `backend/` package with lockfile, FastAPI app factory, typed
 settings with environment validation, structured logging with redaction,
