@@ -172,3 +172,11 @@ def test_api_docs_are_disabled_in_production() -> None:
 
 def test_api_docs_are_available_outside_production(client: TestClient) -> None:
     assert client.get("/api/openapi.json").status_code == 200
+
+
+def test_production_with_only_a_database_url_is_accepted() -> None:
+    """Audit L5: the POSTGRES_PASSWORD placeholder is irrelevant when DATABASE_URL is set."""
+    values = _production()
+    values.pop("postgres_password", None)
+    values["database_url"] = "postgresql://orbit:password@db.internal:5432/orbit"
+    ensure_safe_configuration(Settings.model_validate(values))

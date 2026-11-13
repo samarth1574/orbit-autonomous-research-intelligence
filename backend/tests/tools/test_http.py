@@ -372,6 +372,23 @@ async def test_credentials_not_forwarded_across_hosts(resolver: FakeResolver) ->
     }
 
 
+async def test_credentials_not_forwarded_after_an_https_to_http_downgrade(
+    resolver: FakeResolver,
+) -> None:
+    """Audit L6: a same-host https → http redirect must not resend the API key."""
+    seen: dict[str, str | None] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen[f"{request.url.scheme}:{request.url.path}"] = request.headers.get("x-api-key")
+        if request.url.scheme == "https":
+            return redirect("http://public.example.org/plain")
+        return ok(request)
+
+    async with mock_client(handler, resolver) as client:
+        await guarded_get(client, "https://public.example.org/start", headers={"x-api-key": "k"})
+    assert seen == {"https:/start": "k", "http:/plain": None}
+
+
 @pytest.mark.parametrize(
     "content_type",
     ["application/octet-stream", "image/png", "application/javascript", "application/json", ""],

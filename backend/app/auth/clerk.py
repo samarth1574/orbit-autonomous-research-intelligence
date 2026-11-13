@@ -64,14 +64,13 @@ class JWKSCache:
         if kid in self._keys and not self._stale():
             return self._keys[kid]
         async with self._lock:
-            if kid not in self._keys or self._stale():
-                now = time.monotonic()
-                if (
-                    not self._keys
-                    or self._stale()
-                    or now - self._last_attempt >= self._min_interval
-                ):
-                    await self._refresh()
+            # At most one refresh attempt per interval, also while the cache is stale:
+            # during a JWKS outage requests must not queue behind one 5-second fetch
+            # each. Cached keys stay in use until a refresh works.
+            if (kid not in self._keys or self._stale()) and (
+                time.monotonic() - self._last_attempt >= self._min_interval
+            ):
+                await self._refresh()
         return self._keys.get(kid)
 
     def _stale(self) -> bool:

@@ -20,8 +20,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api import auth, documents, health, research, system
+from app.api.stream import StreamSlots
 from app.auth.clerk import ClerkVerifier, JWKSCache
 from app.auth.dev import DEV_USER_HEADER
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import ConfigurationError, Settings, ensure_safe_configuration, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -45,6 +47,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f" ({EMBEDDING_DIMENSIONS}); changing it requires a migration and re-embedding"
         )
     configure_logging(settings.log_level)
+    if "app_env" not in settings.model_fields_set:
+        # The default is `development`, which skips the production refusals. The
+        # container image sets APP_ENV=production; any other deployment must set it.
+        logger.warning(
+            "APP_ENV is not set; running with development defaults (no production checks)"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -83,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.http = httpx.AsyncClient(follow_redirects=False)
     app.state.clerk_verifier = _build_clerk_verifier(settings, app.state.http)
     app.state.request_limiter = TokenBucketLimiter(capacity=300, per_seconds=60)
+    app.state.stream_slots = StreamSlots()
     app.state.storage = FileStorage(settings.storage_dir)
     app.state.embedder = build_embedding_provider(settings)
     app.state.retriever = Retriever(app.state.embedder, build_reranker(settings))
@@ -97,6 +106,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ]
     if settings.dev_auth_active:
         allowed_headers.append(DEV_USER_HEADER)
+    # Body size is enforced while the body streams in (uploads + multipart overhead).
+    app.add_middleware(
+        BodySizeLimitMiddleware, max_bytes=settings.max_upload_mb * 1024 * 1024 + 64 * 1024
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

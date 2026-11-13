@@ -248,8 +248,9 @@ def _all_role_models(settings: Settings) -> bool:
 
 
 def _contains_placeholder(settings: Settings) -> bool:
+    # POSTGRES_PASSWORD only matters when DATABASE_URL is not given (audit L5).
     secrets = [
-        settings.postgres_password,
+        settings.postgres_password if settings.database_url is None else None,
         settings.database_url,
         settings.clerk_secret_key,
         settings.llm_api_key,

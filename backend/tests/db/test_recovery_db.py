@@ -124,6 +124,12 @@ async def test_worker_crash_mid_run_resumes_from_checkpoint(
         done = await session.get(ResearchTask, task.id)
         assert done is not None
         assert done.status == "completed", done.error_code
+        # The finished run's checkpoints (raw tool output) are deleted (audit L7).
+        remaining = await session.scalar(
+            text("SELECT count(*) FROM langgraph.checkpoints WHERE thread_id = :t"),
+            {"t": str(task.id)},
+        )
+        assert remaining == 0
         # Resumed, not restarted: earlier work is reused and not duplicated.
         assert (
             await session.scalar(

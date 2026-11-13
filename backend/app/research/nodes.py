@@ -691,7 +691,14 @@ async def extract_claims(deps: ResearchDeps, state: ResearchState) -> ResearchSt
         known_vectors = await deps.embedder.embed_documents(known_texts) if known_texts else []
         created: list[str] = []
         for draft in claim_set.claims:
-            linked = [by_label[label] for label in draft.evidence_labels if label in by_label]
+            # Unknown labels are dropped and repeats collapsed (a repeated label would
+            # otherwise count twice towards the derived-claim rule and break the
+            # one-link-per-evidence key).
+            linked = [
+                by_label[label]
+                for label in dict.fromkeys(draft.evidence_labels)
+                if label in by_label
+            ]
             if not linked:
                 continue  # unknown labels are rejected
             claim_type, quote = draft.claim_type, draft.quote
@@ -1131,6 +1138,12 @@ async def conflict_followup(deps: ResearchDeps, state: ResearchState) -> Researc
     return {"selected_gaps": gaps[:2], "conflict_followup_done": True}
 
 
+def _quote_in(quote: str | None, content: str) -> bool:
+    if not quote:
+        return False
+    return " ".join(quote.lower().split()) in " ".join(content.lower().split())
+
+
 def _recency(period: object, timeframe_years: set[str], this_year: int) -> float:
     """1.0 for a period in the objective's timeframe or the last three years, else 0.7.
 
@@ -1254,7 +1267,8 @@ async def verify_claims(deps: ResearchDeps, state: ResearchState) -> ResearchSta
                                     evidence_id=ev.id,
                                     relation=j.relation,
                                     strength=0.8 if j.relation == "supports" else 0.7,
-                                    quote=j.quote,
+                                    # A quote is kept only if it is verbatim in the evidence.
+                                    quote=j.quote if _quote_in(j.quote, ev.content) else None,
                                     rationale=judgment.rationale[:500],
                                     origin="verification",
                                 )

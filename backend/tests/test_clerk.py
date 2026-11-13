@@ -160,3 +160,20 @@ async def test_jwks_outage_rejects_tokens(key_a: KeyPair) -> None:
     fake.fail = True
     verifier = make_verifier(fake)
     assert await _reason(verifier, key_a.sign()) == "unknown_kid"
+
+
+async def test_stale_keys_keep_working_during_an_outage_with_one_fetch_per_interval(
+    key_a: KeyPair,
+) -> None:
+    """Audit M11: once the cache is stale, an outage must not make every request wait
+    on its own JWKS fetch; cached keys stay in use and refreshes stay rate limited."""
+    fake = FakeJWKS(key_a)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(fake.handler))
+    cache = JWKSCache(JWKS_URL, client, ttl_seconds=0.0, min_refresh_interval_seconds=30.0)
+    verifier = ClerkVerifier(issuer=ISSUER, authorized_parties=[PARTY], jwks=cache)
+    await verifier.verify(key_a.sign())  # first fetch; with ttl 0 the cache is now stale
+    fake.fail = True
+    for _ in range(5):
+        identity = await verifier.verify(key_a.sign())
+        assert identity.external_id
+    assert fake.requests == 1  # no refetch within the interval, despite staleness

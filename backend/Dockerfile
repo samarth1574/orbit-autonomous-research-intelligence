@@ -51,7 +51,10 @@ WORKDIR /app
 COPY --from=build --chown=root:root /app /app
 # Recorded in each report's reproducibility metadata (pass the commit at build time).
 ARG ORBIT_GIT_SHA=unknown
+# The image is the production artifact: it fails closed (production refusals on)
+# unless APP_ENV is overridden, e.g. by the local Compose stack.
 ENV PATH="/app/.venv/bin:${PATH}" \
+    APP_ENV=production \
     ORBIT_GIT_SHA=${ORBIT_GIT_SHA} \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

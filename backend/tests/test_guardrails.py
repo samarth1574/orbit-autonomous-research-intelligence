@@ -490,3 +490,17 @@ def test_fit_to_budget_reports_the_lines_it_dropped() -> None:
     assert lines[0] == "### Question"
     assert "omitted to respect the report length budget" in lines[-1]
     assert len(lines) == 7 - len(dropped["detailed_findings"]) + 1
+
+
+async def test_a_schema_repair_counts_as_a_model_call(settings: Settings) -> None:
+    """Audit M7: the repair round trip is a real provider call and uses the budget."""
+    analysis = ObjectiveAnalysis(intent="employment")
+    provider = ScriptedLLMProvider(["{not json", analysis])  # invalid first, then repaired
+    counter = CallCounter(5)
+    live = settings.model_copy(
+        update={"llm_provider": LLMProviderKind.ANTHROPIC, "llm_model": "scripted-model"}
+    )
+    roles = LLMRoles(provider, live, counter)
+    assert await roles.understand("Assess AI employment effects in India.") == analysis
+    assert len(provider.calls) == 2
+    assert counter.used == 2

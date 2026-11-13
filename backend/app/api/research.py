@@ -3,6 +3,7 @@ inside the caller's workspace; foreign and unknown IDs return the same 404."""
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import CurrentPrincipal
 from app.core.config import Settings
+from app.core.errors import AppError, ErrorCode
 from app.db.pagination import DEFAULT_LIMIT, MAX_LIMIT
 from app.db.session import get_session
 from app.research.budgets import MODE_BUDGETS
@@ -21,10 +23,11 @@ from app.schemas.errors import ErrorResponse
 from app.services import research as commands
 from app.services import research_queries as Q
 
-from .stream import event_stream
+from .stream import StreamSlots, event_stream
 
 router = APIRouter(prefix="/api", tags=["research"])
 Session = Annotated[AsyncSession, Depends(get_session)]
+_EVENT_ID = re.compile(r"[0-9]{1,18}")
 _ERRORS: dict[int | str, dict[str, Any]] = {
     c: {"model": ErrorResponse} for c in (400, 401, 404, 409, 422, 429)
 }
@@ -118,9 +121,21 @@ async def stream_research(
     after: Annotated[int | None, Query(ge=0)] = None,
 ) -> StreamingResponse:
     task = await Q.get_task(session, principal.scope, task_id)
-    cursor = int(last_event_id) if last_event_id and last_event_id.isdigit() else (after or 0)
+    # ASCII digits only: str.isdigit() also accepts e.g. "²", which int() rejects.
+    cursor = (
+        int(last_event_id) if last_event_id and _EVENT_ID.fullmatch(last_event_id) else (after or 0)
+    )
     terminal = task.status in Q.TERMINAL
     await session.close()  # the stream uses its own short-lived sessions
+    slots: StreamSlots = request.app.state.stream_slots
+    if not slots.acquire(principal.user_id):
+        raise AppError(
+            ErrorCode.RATE_LIMITED,
+            429,
+            "Too many open streams.",
+            details=[{"field": "", "issue": "too_many_streams"}],
+            headers={"Retry-After": "5"},
+        )
     return StreamingResponse(
         event_stream(
             request.app.state.database.sessionmaker,
@@ -129,6 +144,7 @@ async def stream_research(
             task_id=task_id,
             after=cursor,
             task_terminal=terminal,
+            on_close=lambda: slots.release(principal.user_id),
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

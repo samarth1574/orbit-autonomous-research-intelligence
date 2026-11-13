@@ -37,6 +37,50 @@ function metricValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+interface MetricRow {
+  key: string;
+  measured: string;
+  threshold: string;
+  status: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function thresholdText(raw: unknown): string {
+  if (!isRecord(raw)) return "—";
+  const gate = raw.gate === "advisory" ? " (advisory)" : "";
+  if (isNumber(raw.min)) return `≥ ${metricValue(raw.min)}${gate}`;
+  if (isNumber(raw.max)) return `≤ ${metricValue(raw.max)}${gate}`;
+  return "—";
+}
+
+/**
+ * Rows for one suite. Current-format runs store `metrics.metrics` as a list of
+ * {name, config, score, numerator, denominator, threshold, status}; older
+ * retrieval-v1 runs store scalars keyed by name next to a threshold map.
+ */
+function metricRows(latest: NonNullable<EvaluationSummary["suites"][number]["latest"]>): MetricRow[] {
+  const list = latest.metrics.metrics;
+  if (Array.isArray(list)) {
+    return list.filter(isRecord).map((metric) => {
+      const name = typeof metric.name === "string" ? metric.name : "metric";
+      const config = typeof metric.config === "string" && metric.config ? `${metric.config} · ` : "";
+      const counts = isNumber(metric.numerator) && isNumber(metric.denominator) ? ` (${metricValue(metric.numerator)}/${metricValue(metric.denominator)})` : "";
+      return {
+        key: `${config}${humanize(name)}`,
+        measured: `${metricValue(metric.score)}${counts}`,
+        threshold: thresholdText(metric.threshold),
+        status: typeof metric.status === "string" ? metric.status : null,
+      };
+    });
+  }
+  return Object.entries(latest.metrics)
+    .filter(([, value]) => isNumber(value) || typeof value === "string")
+    .map(([key, value]) => ({ key: humanize(key), measured: metricValue(value), threshold: metricValue(latest.thresholds[key]), status: null }));
+}
+
 function EvaluationResults({ summary }: { summary: EvaluationSummary }) {
   const live = evaluationStatusInfo(summary.live.status);
   return (
@@ -59,9 +103,9 @@ function EvaluationResults({ summary }: { summary: EvaluationSummary }) {
           {summary.suites.map((suite) => {
             const latest = suite.latest;
             const status = evaluationStatusInfo(latest?.status);
-            const metricKeys = latest ? [...new Set([...Object.keys(latest.metrics), ...Object.keys(latest.thresholds)])] : [];
+            const rows = latest ? metricRows(latest) : [];
             return (
-              <Card key={suite.suite}>
+              <Card key={`${suite.suite}-${latest?.generation_mode ?? "none"}`}>
                 <CardHeader
                   title={humanize(suite.suite)}
                   headingLevel={3}
@@ -77,7 +121,7 @@ function EvaluationResults({ summary }: { summary: EvaluationSummary }) {
                     ) : null
                   }
                 />
-                {latest && metricKeys.length > 0 ? (
+                {latest && rows.length > 0 ? (
                   <CardContent className="relative overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
@@ -88,11 +132,14 @@ function EvaluationResults({ summary }: { summary: EvaluationSummary }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {metricKeys.map((key) => (
-                          <tr key={key} className="border-b border-border/60 last:border-0">
-                            <th scope="row" className="py-1.5 text-left font-normal">{humanize(key)}</th>
-                            <td className="py-1.5 text-right font-mono text-[12px]">{metricValue(latest.metrics[key])}</td>
-                            <td className="py-1.5 text-right font-mono text-[12px] text-muted-foreground">{metricValue(latest.thresholds[key])}</td>
+                        {rows.map((row) => (
+                          <tr key={row.key} className="border-b border-border/60 last:border-0">
+                            <th scope="row" className="py-1.5 text-left font-normal">
+                              {row.key}
+                              {row.status === "FAIL" ? <Badge tone="danger" className="ml-2">Fail</Badge> : null}
+                            </th>
+                            <td className="py-1.5 text-right font-mono text-[12px]">{row.measured}</td>
+                            <td className="py-1.5 text-right font-mono text-[12px] text-muted-foreground">{row.threshold}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -46,7 +46,8 @@ export interface RawEnv {
 export const DEFAULT_API_BASE_URL = "http://localhost:8000";
 export const DEFAULT_DEV_USERS: readonly string[] = ["dev-alice", "dev-bob"];
 export const DEFAULT_MAX_UPLOAD_MB = 25;
-const DEV_USER_PATTERN = /^[a-z0-9][a-z0-9_-]{1,63}$/;
+/** Same rule as the API (`backend/app/auth/dev.py`), so the UI never offers an identity the API rejects. */
+const DEV_USER_PATTERN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const PUBLISHABLE_KEY_PATTERN = /^pk_(test|live)_[A-Za-z0-9+/=_-]+$/;
 
 function parseApiBaseUrl(raw: string | undefined, problems: ConfigProblem[]): string {

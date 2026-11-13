@@ -567,8 +567,12 @@ async def guarded_get(
                             following = target.url.join(location)
                         except (httpx.InvalidURL, ValueError):
                             raise ToolError("redirect_invalid", ToolStatus.BLOCKED) from None
-                        if following.raw_host.lower() != target.url.raw_host.lower():
-                            hop_headers = {}  # never forward credentials to another host
+                        if following.raw_host.lower() != target.url.raw_host.lower() or (
+                            target.url.scheme == "https" and following.scheme != "https"
+                        ):
+                            # Never forward credentials to another host, or in cleartext
+                            # after an https → http downgrade on the same host.
+                            hop_headers = {}
                         redirects.append(str(following))
                         current = following
                         continue

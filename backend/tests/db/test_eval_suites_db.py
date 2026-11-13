@@ -84,7 +84,7 @@ async def test_retrieval_v2_meets_thresholds_with_deterministic_embeddings(
             select(EvaluationRun).where(EvaluationRun.dataset_version == "retrieval-v2")
         )
     assert run is not None
-    assert (run.suite, run.status) == ("retrieval", "passed")
+    assert (run.suite, run.status) == ("retrieval-v2", "passed")
 
 
 async def test_security_suite_fails_only_on_documented_known_gaps(

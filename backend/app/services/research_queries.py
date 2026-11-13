@@ -817,18 +817,33 @@ async def evaluation_summary(
             .order_by(EvaluationRun.suite, EvaluationRun.completed_at.desc())
         )
     ).all()
-    latest: dict[str, EvaluationRun] = {}
+    # One latest run per (suite, generation mode): deterministic and live research,
+    # and retrieval-v1/-v2, are separate results (audit L1).
+    latest: dict[tuple[str, str], EvaluationRun] = {}
     for run in runs:
-        latest.setdefault(run.suite, run)
-    live = (
-        S.LiveEvaluation(
+        latest.setdefault((run.suite, run.generation_mode), run)
+    live_runs = [r for (_, mode), r in latest.items() if mode == "live"]
+    if live_runs:
+        newest = max(live_runs, key=lambda r: r.completed_at or r.started_at)
+        verdict: Literal["passed", "failed", "blocked"] = (
+            "passed"
+            if newest.status == "passed"
+            else ("failed" if newest.status == "failed" else "blocked")
+        )
+        live = S.LiveEvaluation(
+            status=verdict,
+            reason=(
+                f"Latest live run of {newest.suite} ({newest.dataset_version}): {newest.status}."
+            ),
+        )
+    elif settings.llm_provider is LLMProviderKind.DETERMINISTIC:
+        live = S.LiveEvaluation(
             status="skipped", reason="No live model provider is configured (deterministic mode)."
         )
-        if settings.llm_provider is LLMProviderKind.DETERMINISTIC
-        else S.LiveEvaluation(
+    else:
+        live = S.LiveEvaluation(
             status="blocked", reason="Live evaluation has not been run for this deployment."
         )
-    )
     return S.EvaluationSummary(
         suites=[
             S.EvaluationSuite(

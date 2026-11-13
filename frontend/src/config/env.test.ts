@@ -28,6 +28,13 @@ describe("readConfig", () => {
     expect(dev.ok && dev.config).toMatchObject({ authMode: "dev", apiBaseUrl: "http://localhost:8000", devUsers: ["dev-alice", "dev-carol"] });
   });
 
+  it("only offers dev identities the API accepts", () => {
+    // Same pattern as backend/app/auth/dev.py: 3–64 chars, [a-z0-9] then [a-z0-9._-].
+    const ok = readConfig({ VITE_AUTH_MODE: "dev", VITE_DEV_USERS: "dev.alice, ab3" });
+    expect(ok.ok && ok.config.authMode === "dev" && ok.config.devUsers).toEqual(["dev.alice", "ab3"]);
+    expect(readConfig({ VITE_AUTH_MODE: "dev", VITE_DEV_USERS: "ab" }).ok).toBe(false);
+  });
+
   it("rejects API URLs with credentials", () => {
     const result = readConfig({ VITE_AUTH_MODE: "dev", VITE_API_BASE_URL: "https://user:password@api.example.com" });
     expect(result.ok).toBe(false);

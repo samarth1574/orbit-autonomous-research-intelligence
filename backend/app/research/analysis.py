@@ -359,6 +359,9 @@ class JudgedEvidence:
     quality: float
 
 
+MIN_INDEPENDENT_QUALITY = 0.5
+
+
 def verification_status(
     judged: Sequence[JudgedEvidence], *, claim_type: str, in_genuine_conflict: bool
 ) -> str:
@@ -373,7 +376,9 @@ def verification_status(
         return "contradicted"
     if in_genuine_conflict:
         return "partially_supported"
-    independent = {j.publisher for j in supports}
+    # Independence counts only sources of adequate quality: two low-quality outlets
+    # with different names do not verify a claim (counts alone never verify).
+    independent = {j.publisher for j in supports if j.quality >= MIN_INDEPENDENT_QUALITY}
     primary = claim_type == "direct" and any(j.quality >= 0.85 for j in supports)
     if len(independent) >= 2 or primary:
         return "verified" if not refutes else "partially_supported"

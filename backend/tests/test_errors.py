@@ -93,3 +93,28 @@ def test_app_error_maps_to_its_status_and_safe_message(error_client: TestClient)
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "conflict"
     assert response.json()["error"]["message"] == "Task cannot be cancelled."
+
+
+async def test_body_limit_rejects_a_declared_oversized_body_before_reading() -> None:
+    """Audit M1: Content-Length above the limit is refused without reading the body."""
+    from app.core.body_limit import BodySizeLimitMiddleware
+
+    reads = {"n": 0}
+    sent: list[dict[str, object]] = []
+
+    async def app(scope: object, receive: object, send: object) -> None:
+        raise AssertionError("the application must not run")
+
+    async def receive() -> dict[str, object]:
+        reads["n"] += 1
+        return {"type": "http.request", "body": b"x", "more_body": False}
+
+    async def send(message: dict[str, object]) -> None:
+        sent.append(message)
+
+    middleware = BodySizeLimitMiddleware(app, max_bytes=10)
+    scope = {"type": "http", "headers": [(b"content-length", b"1000")]}
+    await middleware(scope, receive, send)  # type: ignore[arg-type]
+    assert sent[0]["status"] == 413
+    assert b"payload_too_large" in sent[1]["body"]  # type: ignore[operator]
+    assert reads["n"] == 0

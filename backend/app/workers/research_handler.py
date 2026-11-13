@@ -67,6 +67,20 @@ class ResearchHandler:
         refreshed = await session.get(ResearchTask, job.task_id, populate_existing=True)
         if refreshed is None or refreshed.status not in TERMINAL:
             raise JobFailed("research_incomplete")
+        await self._forget_checkpoints(job.task_id)
+
+    async def _forget_checkpoints(self, task_id: uuid.UUID) -> None:
+        """A finished run is never resumed, so its checkpoints (which hold raw tool
+        output, including document text) are deleted rather than kept forever."""
+        if self.checkpointer is None:
+            return
+        try:
+            await self.checkpointer.adelete_thread(str(task_id))
+        except Exception as exc:  # cleanup only: never fail a finished task over it
+            logger.warning(
+                "checkpoint cleanup failed",
+                extra={"task_id": str(task_id), "error_type": type(exc).__name__},
+            )
 
     async def on_final_failure(self, job: Job, session: AsyncSession, error_code: str) -> None:
         if job.task_id is None:
@@ -88,3 +102,4 @@ class ResearchHandler:
             payload={"error_code": task.error_code, "message": "Research could not be completed."},
         )
         await session.commit()
+        await self._forget_checkpoints(job.task_id)

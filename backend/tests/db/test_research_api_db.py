@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
+from app.api.stream import StreamSlots
 from app.core.config import Settings
 from app.main import create_app
 from app.models.jobs import JobKind
@@ -404,3 +405,40 @@ async def test_results_survive_an_api_restart(
         exported = client.get(f"{base}/export/json", headers=ALICE).json()
         assert exported["report"] == before["export"]["report"]
         assert client.get(f"{base}/report", headers=BOB).status_code == 404
+
+
+def test_open_streams_are_capped_per_user_and_released_on_close(
+    client: TestClient, app: FastAPI
+) -> None:
+    """Audit M2 (cap per user) and L3 (non-ASCII digits in Last-Event-ID)."""
+    task_id = client.post(
+        "/api/research",
+        headers=ALICE,
+        json={"objective": OBJECTIVE, "mode": "quick", "sources": {"web": False}},
+    ).json()["task"]["id"]
+    assert client.post(f"/api/research/{task_id}/cancel", headers=ALICE).status_code == 202
+    stream = f"/api/research/{task_id}/stream"
+
+    app.state.stream_slots = StreamSlots(per_user=1)
+    for _ in range(3):  # sequential streams of a finished task: each slot is released
+        with client.stream("GET", stream, headers=ALICE) as response:
+            assert response.status_code == 200
+            assert "task.cancelled" in response.read().decode()
+    assert app.state.stream_slots.open_for(uuid.UUID(_me(client)["user"]["id"])) == 0
+
+    app.state.stream_slots = StreamSlots(per_user=0)
+    refused = client.get(stream, headers=ALICE)
+    assert refused.status_code == 429
+    assert refused.json()["error"]["details"][0]["issue"] == "too_many_streams"
+
+    app.state.stream_slots = StreamSlots(per_user=1)
+    superscript_two = bytes([0xB2])  # "²" in latin-1: isdigit() is True, int() rejects it
+    headers = {key.encode(): value.encode() for key, value in ALICE.items()}
+    headers[b"Last-Event-ID"] = superscript_two
+    with client.stream("GET", stream, headers=headers) as response:
+        assert response.status_code == 200  # ignored, not a 500
+
+
+def _me(client: TestClient) -> dict[str, Any]:
+    me: dict[str, Any] = client.get("/api/auth/me", headers=ALICE).json()
+    return me

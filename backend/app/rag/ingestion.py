@@ -10,6 +10,7 @@ chunk text stays exactly as extracted.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from itertools import batched
@@ -30,7 +31,7 @@ from app.models.documents import (
 from app.providers.base import EmbeddingProvider
 from app.rag.chunking import ChunkDraft, chunk_blocks
 from app.rag.normalize import content_hash
-from app.rag.parsing import ParseError, parse_document
+from app.rag.parsing import ParsedDocument, ParseError, parse_document
 from app.rag.storage import FileStorage
 
 logger = logging.getLogger("orbit.ingestion")
@@ -67,16 +68,28 @@ async def ingest_document(
     document.status = DocumentStatus.PROCESSING.value
     await session.commit()
 
-    try:
-        data = await storage.read(storage_key)
+    def parse_and_chunk(data: bytes) -> tuple[ParsedDocument, list[ChunkDraft]]:
         parsed = parse_document(media_type, data)
-        drafts = _dedupe(
+        return parsed, _dedupe(
             chunk_blocks(parsed.blocks, settings.chunk_size_words, settings.chunk_overlap_words)
         )
+
+    try:
+        data = await storage.read(storage_key)
+        # CPU-bound parsing runs off the event loop, so lease and presence heartbeats
+        # keep running while a large PDF is parsed.
+        parsed, drafts = await asyncio.to_thread(parse_and_chunk, data)
     except (ParseError, FileNotFoundError) as exc:
         code = exc.code if isinstance(exc, ParseError) else "file_missing"
         await _mark_failed(session, document, code)
         logger.info("ingestion failed", extra={"document_id": str(document_id), "error_code": code})
+        return document
+    except Exception as exc:  # a parser bug or hostile file: fail the document, safely
+        await _mark_failed(session, document, "parse_failed")
+        logger.warning(
+            "ingestion failed unexpectedly",
+            extra={"document_id": str(document_id), "error_type": type(exc).__name__},
+        )
         return document
 
     vectors: list[list[float]] = []

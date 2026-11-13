@@ -781,11 +781,13 @@ async def _record(
     started: datetime,
 ) -> None:
     status = {"PASS": "passed", "FAIL": "failed"}.get(result.status.value, "skipped")
+    if not thresholds:
+        status = "skipped"  # nothing was gated: never recorded as passed (audit L2)
     async with sessionmaker() as session:
         session.add(
             EvaluationRun(
                 scope="system",
-                suite="retrieval",
+                suite="retrieval-v2",
                 dataset_version=DATASET_VERSION,
                 code_version=__version__,
                 generation_mode="deterministic",

@@ -118,6 +118,36 @@ def test_unsupported_and_oversized_uploads_are_rejected(
     assert upload(client, ALICE, "empty.txt", b"").status_code == 422
 
 
+def test_oversized_bodies_are_refused_while_streaming(
+    client: TestClient, rag_settings: Settings
+) -> None:
+    """Audit M1: the limit applies before the body is spooled, with or without
+    Content-Length (a chunked upload of any size is cut off at the limit)."""
+    limit = rag_settings.max_upload_mb * 1024 * 1024
+    boundary = "orbit-test-boundary"
+    head = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+        'filename="big.txt"\r\nContent-Type: text/plain\r\n\r\n'
+    ).encode()
+    sent = {"bytes": 0}
+
+    def chunked_body() -> Iterator[bytes]:
+        yield head
+        for _ in range(limit // (256 * 1024) + 4):
+            sent["bytes"] += 256 * 1024
+            yield b"a" * (256 * 1024)
+        yield f"\r\n--{boundary}--\r\n".encode()
+
+    response = client.post(
+        "/api/documents",
+        headers={**ALICE, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        content=chunked_body(),
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "payload_too_large"
+    assert client.get("/api/documents", headers=ALICE).json()["items"] == []
+
+
 def test_pagination_walks_every_document_once(client: TestClient) -> None:
     ids = {
         upload(client, ALICE, f"d{i}.txt", f"document number {i}".encode()).json()["document"]["id"]

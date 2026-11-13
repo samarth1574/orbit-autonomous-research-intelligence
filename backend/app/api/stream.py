@@ -17,7 +17,8 @@ import contextlib
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections import Counter
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 
 import psycopg
@@ -32,6 +33,33 @@ logger = logging.getLogger("orbit.sse")
 TERMINAL_EVENTS = frozenset({"task.completed", "task.failed", "task.cancelled"})
 HEARTBEAT_SECONDS = 15.0
 POLL_SECONDS = 2.0
+REPLAY_BATCH = 500
+STREAMS_PER_USER = 5
+
+
+class StreamSlots:
+    """Concurrent SSE streams per user on this API instance.
+
+    Each open stream holds a dedicated PostgreSQL LISTEN connection, so the number
+    a single user can keep open is capped (documented in the security model)."""
+
+    def __init__(self, per_user: int = STREAMS_PER_USER) -> None:
+        self.per_user = per_user
+        self._open: Counter[uuid.UUID] = Counter()
+
+    def acquire(self, user_id: uuid.UUID) -> bool:
+        if self._open[user_id] >= self.per_user:
+            return False
+        self._open[user_id] += 1
+        return True
+
+    def release(self, user_id: uuid.UUID) -> None:
+        self._open[user_id] -= 1
+        if self._open[user_id] <= 0:
+            del self._open[user_id]
+
+    def open_for(self, user_id: uuid.UUID) -> int:
+        return self._open[user_id]
 
 
 def format_event(event: ResearchEvent) -> str:
@@ -77,6 +105,31 @@ async def event_stream(
     task_id: uuid.UUID,
     after: int,
     task_terminal: bool,
+    on_close: Callable[[], None] | None = None,
+) -> AsyncIterator[str]:
+    try:
+        async for frame in _frames(
+            sessionmaker,
+            settings,
+            workspace_id=workspace_id,
+            task_id=task_id,
+            after=after,
+            task_terminal=task_terminal,
+        ):
+            yield frame
+    finally:
+        if on_close is not None:
+            on_close()
+
+
+async def _frames(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    workspace_id: uuid.UUID,
+    task_id: uuid.UUID,
+    after: int,
+    task_terminal: bool,
 ) -> AsyncIterator[str]:
     yield "retry: 3000\n\n"
     cursor = after
@@ -86,12 +139,16 @@ async def event_stream(
     try:
         while True:
             async with sessionmaker() as session:
-                events = await events_after(session, workspace_id, task_id, cursor)
+                events = await events_after(
+                    session, workspace_id, task_id, cursor, limit=REPLAY_BATCH
+                )
             for event in events:
                 cursor = event.seq
                 yield format_event(event)
                 if event.type in TERMINAL_EVENTS:
                     return
+            if len(events) == REPLAY_BATCH:
+                continue  # more history to replay: no wait between full batches
             if not events and task_terminal:
                 return  # finished task with nothing left to replay
             if loop.time() - last_beat >= HEARTBEAT_SECONDS:
