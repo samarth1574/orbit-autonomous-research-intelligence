@@ -44,7 +44,7 @@ from app.rag.detect import MARKDOWN
 from app.rag.ingestion import ingest_document
 from app.rag.retrieval import Retriever
 from app.rag.storage import FileStorage, storage_key
-from app.research import reporting
+from app.research import reporting, validation
 from app.research.runner import run_research
 from app.research.runtime import ResearchDeps
 from app.research.schemas import ObjectiveAnalysis, PlanStep, ResearchPlan, SubQuestion
@@ -473,39 +473,45 @@ async def test_a_broken_citation_link_blocks_citation_validation(
     corpus: Principal,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """One evidence item whose chunk no longer resolves must keep the report unvalidated."""
-    real = reporting.citation_registry
+    """A cited chunk that no longer resolves (between synthesis and validation) must block.
+
+    The validator re-reads every Citation → Evidence → Source → chunk chain from the
+    database, so the break is made in the database, not in any in-memory registry."""
+    real = validation.validate_report
     broken: list[str] = []
 
-    async def registry_with_a_broken_link(
-        session: AsyncSession, task: ResearchTask
-    ) -> dict[str, dict[str, object]]:
-        entries = await real(session, task)
-        label = sorted(entries)[0]
-        entries[label] = {**entries[label], "valid": False, "reason": "chunk_missing"}
-        broken.append(label)
-        return entries
+    async def validate_after_breaking_one_link(
+        session: AsyncSession, task: ResearchTask, report: ResearchReport, *, attempt: int = 1
+    ) -> validation.ValidationResult:
+        citation = await session.scalar(
+            select(Citation).where(Citation.report_id == report.id).order_by(Citation.label)
+        )
+        assert citation is not None
+        evidence = await session.get(Evidence, citation.evidence_id)
+        assert evidence is not None
+        evidence.document_chunk_id = None  # the chunk is gone; the source is not "deleted"
+        broken.append(evidence.label)
+        await session.flush()
+        return await real(session, task, report, attempt=attempt)
 
-    monkeypatch.setattr(reporting, "citation_registry", registry_with_a_broken_link)
+    monkeypatch.setattr(reporting, "validate_report", validate_after_breaking_one_link)
     task = await _run(engine, settings, corpus)
     assert broken
+    assert (task.status, task.error_code) == ("failed", "guardrail_failed")
 
     async with AsyncSession(engine) as session:
         reports = (
             await session.scalars(select(ResearchReport).where(ResearchReport.task_id == task.id))
         ).all()
-        assert reports
+        assert len(reports) == 2  # the original and the single repair attempt
         for report in reports:
-            citations = (
-                await session.scalars(select(Citation).where(Citation.report_id == report.id))
-            ).all()
-            if any(c.validation_status != "valid" for c in citations):
-                assert not report.citation_validated
-                assert report.status == "rejected"
-                check = next(
-                    c for c in report.guardrails["checks"] if c["name"] == "citations_resolve"
-                )
-                assert check["status"] == "failed"
+            assert report.status == "rejected"
+            assert not report.citation_validated
+            assert report.guardrails["status"] == "BLOCKED"
+            assert report.guardrails["metadata"]["citations"]["invalid"] >= 1
+            check = next(c for c in report.guardrails["checks"] if c["name"] == "citations_resolve")
+            assert (check["status"], check["executed"]) == ("failed", True)
+            assert any("citations_resolve" in reason for reason in report.guardrails["reasons"])
         assert any(
             c.validation_status == "broken"
             for c in (
@@ -514,7 +520,6 @@ async def test_a_broken_citation_link_blocks_citation_validation(
                 )
             ).all()
         )
-        assert not any(r.status == "validated" and not r.citation_validated for r in reports)
         failed_checks = (
             await session.scalars(
                 select(ResearchEvent.payload).where(

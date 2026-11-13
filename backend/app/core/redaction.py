@@ -79,3 +79,20 @@ def redact_mapping(data: Mapping[str, Any]) -> dict[str, Any]:
         else:
             result[key] = redact_value(value)
     return result
+
+
+# Diagnostics only (logs): research content legitimately contains contact details,
+# so reports and evidence are not PII-masked.
+_EMAIL = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
+
+
+def redact_diagnostics(value: Any) -> Any:
+    """`redact_value`, plus masking of e-mail addresses (`a***@example.com`)."""
+    redacted = redact_value(value)
+    if isinstance(redacted, str):
+        return _EMAIL.sub(lambda m: f"{m.group(1)}***@{m.group(2)}", redacted)
+    if isinstance(redacted, dict):
+        return {k: redact_diagnostics(v) for k, v in redacted.items()}
+    if isinstance(redacted, list | tuple):
+        return type(redacted)(redact_diagnostics(v) for v in redacted)
+    return redacted

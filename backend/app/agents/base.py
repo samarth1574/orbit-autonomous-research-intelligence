@@ -33,8 +33,12 @@ class PlanningContext:
 
 @dataclass(frozen=True)
 class FindingView:
-    """A claim as the synthesizer sees it: labels and states, never IDs."""
+    """A claim as the synthesizer sees it: labels and states, never IDs.
 
+    `label` (C1, C2, …) is how narrators reference the claim; the backend maps
+    it back to the claim row and renders the verification status itself."""
+
+    label: str
     text: str
     sub_question_id: str | None
     importance: str

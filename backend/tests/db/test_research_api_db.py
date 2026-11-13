@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -10,12 +11,19 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.main import create_app
 from app.models.jobs import JobKind
+from app.models.research import ResearchReport
 from app.workers.handlers import IngestionHandler
 from app.workers.research_handler import ResearchHandler
 from app.workers.runner import Handler, Worker
@@ -268,3 +276,80 @@ def test_invalid_research_requests_are_rejected(
 def test_research_requires_authentication(client: TestClient) -> None:
     assert client.post("/api/research", json={"objective": OBJECTIVE}).status_code == 401
     assert client.get("/api/research").status_code == 401
+
+
+async def test_exports_refuse_a_report_that_failed_validation(
+    client: TestClient,
+    app: FastAPI,
+    engine: AsyncEngine,
+    settings: Settings,
+    migrated_database: str,
+) -> None:
+    for name in ("ai-manufacturing-jobs.md", "it-services-genai.md"):
+        client.post(
+            "/api/documents", headers=ALICE, files={"file": (name, (CORPUS / name).read_bytes())}
+        )
+    await drain(app, engine, settings, migrated_database)
+    created = client.post(
+        "/api/research",
+        headers=ALICE,
+        json={"objective": OBJECTIVE, "mode": "quick", "sources": {"web": False}},
+    )
+    task_id = created.json()["task"]["id"]
+    await drain(app, engine, settings, migrated_database)
+    base = f"/api/research/{task_id}"
+
+    exported = client.get(f"{base}/export/json", headers=ALICE)
+    assert exported.status_code == 200, client.get(f"{base}/report", headers=ALICE).json()[
+        "guardrails"
+    ]["violations"]
+    assert exported.json()["validation"]["status"] in ("VALID", "WARNING")
+    assert (
+        client.get(f"{base}/report", headers=ALICE).json()["guardrails"]["metadata"]["citations"][
+            "total"
+        ]
+        > 0
+    )
+
+    # The validator blocks a report by rejecting it; exports must then refuse it.
+    async with AsyncSession(engine) as session:
+        report = await session.scalar(
+            select(ResearchReport).where(ResearchReport.task_id == uuid.UUID(task_id))
+        )
+        assert report is not None
+        report.status, report.citation_validated = "rejected", False
+        await session.commit()
+    for fmt in ("markdown", "json"):
+        refused = client.get(f"{base}/export/{fmt}", headers=ALICE)
+        assert refused.status_code == 409, fmt
+        assert refused.json()["error"]["details"][0]["issue"] == "report_not_validated"
+    shown = client.get(f"{base}/report", headers=ALICE).json()
+    assert shown["status"] == "rejected"  # still inspectable, with its guardrail results
+
+
+async def test_task_detail_reports_a_structured_termination(
+    client: TestClient,
+    app: FastAPI,
+    engine: AsyncEngine,
+    settings: Settings,
+    migrated_database: str,
+) -> None:
+    client.post(
+        "/api/documents",
+        headers=ALICE,
+        files={"file": ("it.md", (CORPUS / "it-services-genai.md").read_bytes())},
+    )
+    await drain(app, engine, settings, migrated_database)
+    created = client.post(
+        "/api/research",
+        headers=ALICE,
+        json={"objective": OBJECTIVE, "mode": "quick", "sources": {"web": False}},
+    )
+    task_id = created.json()["task"]["id"]
+    assert client.get(f"/api/research/{task_id}", headers=ALICE).json()["termination"] is None
+    await drain(app, engine, settings, migrated_database)
+    detail = client.get(f"/api/research/{task_id}", headers=ALICE).json()
+    termination = detail["termination"]
+    assert termination["stop_reason"] == detail["stop_reason"]
+    assert termination["terminal"] is True
+    assert termination["code"] != "UNKNOWN"

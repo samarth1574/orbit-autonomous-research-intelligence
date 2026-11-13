@@ -50,6 +50,47 @@ SAFE_ERRORS = {
 }
 
 
+# Stable termination codes (brief Part 4.7) for every stop reason the graph records.
+_TERMINATION_CODES = {
+    "completion_criteria_met": "COMPLETION_CRITERIA_MET",
+    "no_new_evidence": "NO_NEW_EVIDENCE",
+    "budget_exhausted:max_tool_calls": "TOOL_LIMIT",
+    "budget_exhausted:max_model_calls": "MODEL_CALL_LIMIT",
+    "budget_exhausted:max_sources": "SOURCE_LIMIT",
+    "budget_exhausted:max_evidence": "EVIDENCE_LIMIT",
+    "budget_exhausted:max_followups": "FOLLOWUP_LIMIT",
+    "runtime_exceeded": "RUNTIME_LIMIT",
+    "plan_invalid": "PLAN_INVALID",
+    "guardrail_failed": "GUARDRAIL_BLOCKED",
+    "cancelled": "CANCELLED",
+    "provider_unavailable": "PROVIDER_UNAVAILABLE",
+    "input_rejected": "INPUT_REJECTED",
+    "worker_lost": "WORKER_LOST",
+    "internal_error": "INTERNAL_ERROR",
+}
+
+
+def termination(task: ResearchTask) -> S.Termination | None:
+    reason = task.stop_reason or (task.error_code if task.status == "failed" else None)
+    if reason is None:
+        return None
+    code = _TERMINATION_CODES.get(reason, "UNKNOWN")
+    if code == "GUARDRAIL_BLOCKED" and task.budgets and _report_too_long(task):
+        code = "REPORT_LIMIT"
+    limit = reason.split(":", 1)[1] if reason.startswith("budget_exhausted:") else None
+    if code == "RUNTIME_LIMIT":
+        limit = "max_runtime_seconds"
+    elif code == "REPORT_LIMIT":
+        limit = "max_report_words"
+    terminal = task.status in ("completed", "failed", "cancelled")
+    return S.Termination(code=code, stop_reason=reason, limit=limit, terminal=terminal)
+
+
+def _report_too_long(task: ResearchTask) -> bool:
+    failed = (task.metrics or {}).get("guardrails_failed") or []
+    return "length" in failed
+
+
 def _not_found() -> AppError:
     return AppError(ErrorCode.NOT_FOUND, 404)
 
@@ -190,6 +231,7 @@ async def detail(session: AsyncSession, task: ResearchTask) -> S.TaskDetail:
     )
     return S.TaskDetail(
         **base.model_dump(),
+        termination=termination(task),
         budgets=task.budgets,
         budget_usage=task.usage or {},
         options=task.options,
@@ -405,6 +447,14 @@ async def claim_detail(
         ],
         citation_labels=labels,
         provenance_path=path,
+        report_section_keys=sorted(
+            {
+                section["key"]
+                for section in (report.sections if report is not None else [])
+                for ref in section.get("claim_refs", [])
+                if ref.get("claim_id") == str(claim.id)
+            }
+        ),
     )
 
 
@@ -619,8 +669,19 @@ async def cancel(session: AsyncSession, task: ResearchTask) -> ResearchTask:
     return task
 
 
-async def export_json(session: AsyncSession, task: ResearchTask) -> dict[str, Any]:
+async def exportable_report(session: AsyncSession, task: ResearchTask) -> S.ReportView:
+    """The latest report, only if it passed validation: exports cannot bypass guardrails."""
     report = await report_view(session, task)
+    if report.status != "validated" or not report.citation_validated:
+        raise _conflict(
+            "report_not_validated",
+            "The report did not pass validation, so it cannot be exported.",
+        )
+    return report
+
+
+async def export_json(session: AsyncSession, task: ResearchTask) -> dict[str, Any]:
+    report = await exportable_report(session, task)
     claims = (await session.scalars(select(Claim).where(Claim.task_id == task.id))).all()
     verifications = (
         await session.scalars(select(Verification).where(Verification.task_id == task.id))
@@ -656,6 +717,7 @@ async def export_json(session: AsyncSession, task: ResearchTask) -> dict[str, An
         "provenance": graph.model_dump(mode="json", by_alias=True),
         "quality": await quality(session, task),
         "reproducibility": report.reproducibility,
+        "validation": report.guardrails.model_dump(mode="json"),
         "generation_mode": task.generation_mode,
     }
     normalized: dict[str, Any] = json.loads(json.dumps(payload, default=str))

@@ -155,6 +155,11 @@ export const taskDetailSchema = taskSummarySchema.extend({
   gaps: z.array(gapSchema).default([]),
   last_event_seq: z.number().int().nonnegative().default(0),
   error: z.object({ code: z.string(), message: z.string() }).nullable().default(null),
+  /** Stable termination code (e.g. TOOL_LIMIT) derived from the stop reason by the API. */
+  termination: z
+    .object({ code: z.string(), stop_reason: z.string(), limit: nullableString, terminal: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type TaskDetail = z.infer<typeof taskDetailSchema>;
 
@@ -254,6 +259,8 @@ export const claimDetailSchema = claimSummarySchema.extend({
     .array(z.object({ id, conflict_type: z.string(), resolution: z.string(), summary: nullableString }))
     .default([]),
   provenance_path: z.array(z.string()).default([]),
+  /** Report sections that state this claim. */
+  report_section_keys: z.array(z.string()).default([]),
 });
 export type ClaimDetail = z.infer<typeof claimDetailSchema>;
 
@@ -280,11 +287,22 @@ export const conflictListSchema = z
 
 /* ------------------------------------------------------------------- report */
 
+export const claimRefSchema = z.object({
+  label: z.string(),
+  claim_id: id,
+  status: z.string(),
+  line: z.number().int().nonnegative(),
+  citations: z.array(citationLabel).default([]),
+});
+export type ClaimRef = z.infer<typeof claimRefSchema>;
+
 export const reportSectionSchema = z.object({
   key: z.string(),
   heading: z.string(),
   markdown: z.string(),
   citation_labels: z.array(citationLabel).default([]),
+  /** Claims this section states (backend-rendered `[C#]` references). */
+  claim_refs: z.array(claimRefSchema).default([]),
 });
 export type ReportSection = z.infer<typeof reportSectionSchema>;
 
@@ -305,6 +323,59 @@ export const citationSchema = z.object({
 });
 export type Citation = z.infer<typeof citationSchema>;
 
+export const validationStatusSchema = z.enum(["VALID", "WARNING", "BLOCKED"]);
+export type ValidationStatus = z.infer<typeof validationStatusSchema>;
+
+const guardrailFindingSchema = z.object({
+  check: z.string(),
+  stage: z.string(),
+  detail: z.string(),
+  items: z.array(z.unknown()).default([]),
+});
+
+const citationCountersSchema = z.object({
+  total: count,
+  valid: count,
+  invalid: count,
+  orphan: count,
+  unsupported: count,
+  unresolved_markers: count.default(0),
+  malformed_markers: count.default(0),
+  source_unavailable: count.default(0),
+});
+export type CitationCounters = z.infer<typeof citationCountersSchema>;
+
+/** Output of the backend validation pipeline (validator v2; older reports only have passed/checks). */
+export const guardrailsSchema = z.object({
+  passed: z.boolean(),
+  status: validationStatusSchema.nullable().default(null),
+  checks: z
+    .array(
+      z.object({
+        name: z.string(),
+        status: z.string(),
+        detail: nullableString,
+        stage: nullableString,
+        severity: z.enum(["critical", "warning"]).nullable().default(null),
+        executed: z.boolean().default(true),
+        count: z.number().int().nullable().default(null),
+      }),
+    )
+    .default([]),
+  violations: z.array(guardrailFindingSchema).default([]),
+  warnings: z.array(guardrailFindingSchema).default([]),
+  reasons: z.array(z.string()).default([]),
+  repaired: z.boolean().default(false),
+  metadata: z
+    .object({
+      attempt: z.number().int().optional(),
+      citations: citationCountersSchema.optional(),
+      checks: z.object({ total: count, passed: count, failed: count, skipped: count }).optional(),
+    })
+    .default({}),
+});
+export type Guardrails = z.infer<typeof guardrailsSchema>;
+
 export const reportSchema = z.object({
   id,
   version: z.number().int(),
@@ -314,12 +385,7 @@ export const reportSchema = z.object({
   sections: z.array(reportSectionSchema),
   citations: z.array(citationSchema).default([]),
   citation_validated: z.boolean(),
-  guardrails: z
-    .object({
-      passed: z.boolean(),
-      checks: z.array(z.object({ name: z.string(), status: z.string(), detail: nullableString })).default([]),
-    })
-    .default({ passed: false, checks: [] }),
+  guardrails: guardrailsSchema.default({ passed: false, status: null, checks: [], violations: [], warnings: [], reasons: [], repaired: false, metadata: {} }),
   reproducibility: unknownRecord.default({}),
   generation_mode: generationModeSchema,
   word_count: count,

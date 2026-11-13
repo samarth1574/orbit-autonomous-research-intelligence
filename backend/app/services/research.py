@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import WorkspaceScope
@@ -43,6 +43,13 @@ async def create_task(
     idempotency_key: str | None = None,
 ) -> tuple[ResearchTask, bool]:
     """Create task + job + `task.created` event atomically. Returns (task, created)."""
+    # Serialize task creation per workspace for the rest of this transaction, so two
+    # concurrent requests can neither both pass the rate and concurrency limits nor
+    # race on the same Idempotency-Key.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"orbit:create-task:{scope.workspace_id}"},
+    )
     if idempotency_key:
         existing = await session.scalar(
             select(ResearchTask).where(

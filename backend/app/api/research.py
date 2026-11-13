@@ -233,7 +233,7 @@ async def export_markdown(
     task_id: uuid.UUID, principal: CurrentPrincipal, session: Session
 ) -> Response:
     task = await Q.get_task(session, principal.scope, task_id)
-    report = await Q.report_view(session, task)
+    report = await Q.exportable_report(session, task)
     markdown = f"# {report.title}\n\n" + "\n\n".join(
         f"## {s.heading}\n\n{s.markdown}" for s in report.sections
     )

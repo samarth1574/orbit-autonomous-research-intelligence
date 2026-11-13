@@ -22,8 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import __version__
 from app.agents.base import FindingView, NarrativeContext
-from app.agents.heuristic import DETERMINISTIC_BANNER
-from app.core.redaction import redact
 from app.db.base import new_id
 from app.models.documents import DocumentChunk, Source
 from app.models.research import (
@@ -33,7 +31,6 @@ from app.models.research import (
     Conflict,
     ConflictMember,
     Evidence,
-    GenerationMode,
     ProvenanceEdge,
     ProvenanceNode,
     ResearchReport,
@@ -44,28 +41,22 @@ from app.models.research import (
 )
 from app.research.events import emit
 from app.research.nodes import _SUSPICIOUS, plan_of, record_model_calls, roles_for, set_analysis
+from app.research.report_format import (
+    CLAIM_MARKER,
+    EVIDENCE_MARKER,
+    LIMITATION_PREFIX,
+    MALFORMED_MARKER,
+    NEEDS_LIMITATION,
+    SECTION_ORDER,
+    STATUS_QUALIFIER,
+    URL,
+)
 from app.research.runtime import ResearchDeps, ResearchState, budget_of, load_task
 from app.research.schemas import ReportNarrative
+from app.research.validation import validate_report
 
-_MARKER = re.compile(r"\[(E\d{1,4})\]")
-_URL = re.compile(r"https?://[^\s)\]>]+")
-SECTION_ORDER = [
-    ("objective", "Objective"),
-    ("executive_summary", "Executive Summary"),
-    ("research_quality_summary", "Research Quality Summary"),
-    ("key_findings", "Key Findings"),
-    ("detailed_findings", "Detailed Findings"),
-    ("methodology", "Methodology"),
-    ("evidence", "Evidence"),
-    ("claim_verification", "Claim Verification"),
-    ("conflicts", "Conflicts and Disagreements"),
-    ("confidence_assessment", "Confidence Assessment"),
-    ("provenance", "Provenance"),
-    ("limitations", "Limitations"),
-    ("stopping_reason", "Stopping Reason"),
-    ("reproducibility", "Reproducibility Metadata"),
-    ("citations", "Citations"),
-]
+_MARKER = EVIDENCE_MARKER
+_URL = URL
 
 
 # --- 15: provenance ----------------------------------------------------------------
@@ -276,7 +267,7 @@ async def synthesize_report(deps: ResearchDeps, state: ResearchState) -> Researc
         registry = (task.analysis or {}).get("citation_registry") or await citation_registry(
             session, task
         )
-        findings = await _findings(session, task)
+        findings, claims_by_label = await _findings(session, task)
         conflicts = [
             {"type": c.conflict_type, "resolution": c.resolution, "summary": c.summary}
             for c in (
@@ -292,14 +283,16 @@ async def synthesize_report(deps: ResearchDeps, state: ResearchState) -> Researc
         finally:
             record_model_calls(task, counter)
         if state.get("guardrail_failures"):
-            narrative = _repair(narrative, registry)
+            narrative = _repair(narrative, registry, set(claims_by_label))
         version = (
             await session.scalar(
                 select(func.max(ResearchReport.version)).where(ResearchReport.task_id == task.id)
             )
             or 0
         ) + 1
-        report, citations = await _assemble(session, task, narrative, registry, findings, version)
+        report, citations = await _assemble(
+            session, task, narrative, registry, findings, claims_by_label, version
+        )
         session.add(report)
         await session.flush()
         for citation in citations:
@@ -323,43 +316,176 @@ async def synthesize_report(deps: ResearchDeps, state: ResearchState) -> Researc
     return {"report_id": report_id, "synthesis_attempts": attempt}
 
 
-async def _findings(session: AsyncSession, task: ResearchTask) -> list[FindingView]:
+async def _findings(
+    session: AsyncSession, task: ResearchTask
+) -> tuple[list[FindingView], dict[str, Claim]]:
+    """Claims as findings, labelled C1, C2, … in a stable order; label → claim row."""
     claims = (
         await session.scalars(
-            select(Claim).where(Claim.task_id == task.id).order_by(Claim.created_at)
+            select(Claim).where(Claim.task_id == task.id).order_by(Claim.created_at, Claim.text)
         )
     ).all()
-    labels: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for claim_id, label in (
+    # Evidence a finding may cite: supporting first, then refuting (a contradicted
+    # finding cites what contradicts it). Irrelevant links are never cited.
+    labels: dict[uuid.UUID, list[tuple[int, int, str]]] = defaultdict(list)
+    for claim_id, label, relation in (
         await session.execute(
-            select(ClaimEvidenceLink.claim_id, Evidence.label)
+            select(ClaimEvidenceLink.claim_id, Evidence.label, ClaimEvidenceLink.relation)
             .join(Evidence, Evidence.id == ClaimEvidenceLink.evidence_id)
-            .where(Evidence.task_id == task.id, ClaimEvidenceLink.relation == "supports")
+            .where(
+                Evidence.task_id == task.id,
+                ClaimEvidenceLink.relation.in_(("supports", "refutes")),
+            )
         )
     ).all():
-        labels[claim_id].append(label)
-    return [
+        labels[claim_id].append((relation != "supports", int(label[1:]), label))
+    by_label = {f"C{i}": c for i, c in enumerate(claims, start=1)}
+    views = [
         FindingView(
+            label,
             c.text,
             (c.sub_question_ids or [None])[0],
             c.importance,
             c.verification_status,
             c.claim_type,
-            sorted(labels[c.id], key=lambda s: int(s[1:])),
+            [label for *_, label in sorted(labels[c.id])],
             float((c.confidence or {}).get("overall", 0.0)),
         )
-        for c in claims
+        for label, c in by_label.items()
     ]
+    return views, by_label
 
 
-def _repair(narrative: ReportNarrative, registry: dict[str, dict[str, Any]]) -> ReportNarrative:
-    """Second attempt: drop citation markers that do not resolve, clip over-long text."""
+def _repair(
+    narrative: ReportNarrative, registry: dict[str, dict[str, Any]], claim_labels: set[str]
+) -> ReportNarrative:
+    """Second attempt after a blocking guardrail failure.
+
+    Drops what cannot be trusted rather than guessing: malformed markers, evidence
+    markers that do not resolve, unknown claim labels, key-finding bullets that are
+    not tied to a claim, and anything that looks like echoed instructions."""
     valid = {label for label, entry in registry.items() if entry["valid"]}
     sections = []
     for section in narrative.sections:
-        text = _MARKER.sub(lambda m: m.group(0) if m.group(1) in valid else "", section.markdown)
+        text = MALFORMED_MARKER.sub("", section.markdown)
+        text = _MARKER.sub(lambda m: m.group(0) if m.group(1) in valid else "", text)
+        text = CLAIM_MARKER.sub(lambda m: m.group(0) if m.group(1) in claim_labels else "", text)
+        if section.key == "key_findings":
+            text = "\n".join(
+                line
+                for line in text.splitlines()
+                if not line.startswith("- ") or CLAIM_MARKER.search(line)
+            )
         sections.append(section.model_copy(update={"markdown": _SUSPICIOUS.sub("[removed]", text)}))
     return narrative.model_copy(update={"sections": sections})
+
+
+def _dedupe_markers(line: str) -> str:
+    """Keep the first `[E#]` of each label on a line; repeats add nothing."""
+    seen: set[str] = set()
+
+    def keep(match: re.Match[str]) -> str:
+        if match.group(1) in seen:
+            return ""
+        seen.add(match.group(1))
+        return match.group(0)
+
+    return _MARKER.sub(keep, line)
+
+
+def _limitation(status: str, rationale: str | None) -> str:
+    default = {
+        "partially_supported": "supported by fewer independent sources than required",
+        "unable_to_verify": "the verifier could not reach a verdict on the available evidence",
+    }[status]
+    text = " ".join(_MARKER.sub("", CLAIM_MARKER.sub("", rationale or "")).split())
+    text = text.replace("_", " ").replace("*", "")[:200] or default
+    return f" {LIMITATION_PREFIX} {text}_"
+
+
+def _render_claims(
+    text: str,
+    claims_by_label: dict[str, Claim],
+    rationales: dict[uuid.UUID, str | None],
+) -> tuple[str, list[dict[str, Any]], list[str]]:
+    """Replace `[C#]` with the authoritative status qualifier, line by line.
+
+    Returns the rendered text, one reference per (line, claim) with the evidence
+    labels cited on that line, and the unknown labels that were dropped."""
+    refs: list[dict[str, Any]] = []
+    unknown: list[str] = []
+    lines = []
+    for number, raw in enumerate(text.splitlines()):
+        line = _dedupe_markers(raw)
+        evidence_labels = _MARKER.findall(line)
+        limitations: list[str] = []
+        for label in CLAIM_MARKER.findall(line):
+            claim = claims_by_label.get(label)
+            if claim is None:
+                unknown.append(label)
+                continue
+            refs.append(
+                {
+                    "label": label,
+                    "claim_id": str(claim.id),
+                    "status": claim.verification_status,
+                    "line": number,
+                    "evidence_labels": evidence_labels,
+                }
+            )
+            if claim.verification_status in NEEDS_LIMITATION:
+                limitations.append(_limitation(claim.verification_status, rationales.get(claim.id)))
+
+        def qualify(match: re.Match[str]) -> str:
+            claim = claims_by_label.get(match.group(1))
+            return STATUS_QUALIFIER.get(claim.verification_status, "") if claim else ""
+
+        lines.append(CLAIM_MARKER.sub(qualify, line) + "".join(dict.fromkeys(limitations)))
+    return "\n".join(lines), refs, unknown
+
+
+# Generated sections that may be shortened to respect `max_report_words`, in order.
+# Narrative sections, key findings and limitations are never trimmed here.
+_TRIMMABLE = ("evidence", "claim_verification", "detailed_findings", "conflicts")
+# Room for the citation list that is appended after trimming (≈ 14 words per entry).
+_CITATION_WORDS = 14
+
+
+def _fit_to_budget(sections: dict[str, str], title: str, max_words: int) -> None:
+    """Drop trailing bullet items from generated sections until the report fits.
+
+    Runs before citations are minted, so dropped items never become citations; a
+    note says how many items were omitted and where to find them."""
+
+    def words() -> int:
+        cited = len(set(_MARKER.findall("\n".join(sections.values()))))
+        body = sum(
+            len(heading.split()) + 1 + len(sections[key].split()) for key, heading in SECTION_ORDER
+        )
+        return len(title.split()) + 1 + body + cited * _CITATION_WORDS
+
+    for key in _TRIMMABLE:
+        lines = sections[key].splitlines()
+        bullets = [i for i, line in enumerate(lines) if line.startswith("- ")]
+        dropped: list[int] = []
+        while words() > max_words and len(bullets) - len(dropped) > 1:
+            dropped.append(bullets[-1 - len(dropped)])
+            kept = [line for i, line in enumerate(lines) if i not in dropped]
+            note = (
+                f"_{len(dropped)} more item(s) omitted to respect the report length budget; "
+                "all of them are in the Evidence Explorer and the JSON export._"
+            )
+            sections[key] = "\n".join([*kept, note])
+        if words() <= max_words:
+            return
+
+
+def _evidence_excerpt(evidence: Evidence) -> str:
+    """Excerpt for the report's evidence list; flagged text is withheld, not echoed."""
+    if evidence.flags.get("suspicious_instructions"):
+        signals = ", ".join(evidence.flags.get("injection_signals") or ["instructions"])
+        return f"_content withheld: the source contains text addressed to an AI system ({signals})_"
+    return f"{evidence.content[:220]}…"
 
 
 async def _assemble(
@@ -368,10 +494,30 @@ async def _assemble(
     narrative: ReportNarrative,
     registry: dict[str, dict[str, Any]],
     findings: list[FindingView],
+    claims_by_label: dict[str, Claim],
     version: int,
 ) -> tuple[ResearchReport, list[Citation]]:
     plan = plan_of(task)
-    narrated = {s.key: s.markdown for s in narrative.sections}
+    rationales: dict[uuid.UUID, str | None] = {
+        claim_id: rationale
+        for claim_id, rationale in (
+            await session.execute(
+                select(Verification.claim_id, Verification.rationale)
+                .where(Verification.task_id == task.id)
+                .order_by(Verification.created_at)
+            )
+        ).all()
+    }
+    narrated: dict[str, str] = {}
+    claim_refs: dict[str, list[dict[str, Any]]] = {}
+    unknown_refs: dict[str, list[str]] = {}
+    for section in narrative.sections:
+        text, refs, unknown = _render_claims(section.markdown, claims_by_label, rationales)
+        narrated[section.key], claim_refs[section.key], unknown_refs[section.key] = (
+            text,
+            refs,
+            unknown,
+        )
     quality = await quality_summary(session, task)
     evidence_rows = (
         await session.execute(
@@ -394,7 +540,7 @@ async def _assemble(
         "detailed_findings": narrated.get("detailed_findings", ""),
         "methodology": _methodology(task, plan),
         "evidence": "\n".join(
-            f"- [{ev.label}] {src.title} — {src.publisher or src.kind}: {ev.content[:220]}…"
+            f"- [{ev.label}] {src.title} — {src.publisher or src.kind}: {_evidence_excerpt(ev)}"
             for ev, src in evidence_rows[:40]
         )
         or "_No evidence collected._",
@@ -416,6 +562,7 @@ async def _assemble(
         "reproducibility": "",
         "citations": "",
     }
+    _fit_to_budget(sections, task.title or plan.title, budget_of(task).max_report_words)
     # Mint citations in order of first appearance; models never choose numbers.
     numbers: dict[str, int] = {}
     citation_sections: dict[str, set[str]] = defaultdict(set)
@@ -459,6 +606,17 @@ async def _assemble(
     rendered = []
     for key, heading in SECTION_ORDER:
         body = to_numbers(sections[key])
+        refs = [
+            ref
+            | {
+                "citations": [
+                    numbers[label]
+                    for label in ref["evidence_labels"]
+                    if label in numbers and label in by_label
+                ]
+            }
+            for ref in claim_refs.get(key, [])
+        ]
         rendered.append(
             {
                 "key": key,
@@ -467,6 +625,8 @@ async def _assemble(
                 "citation_labels": sorted(
                     {numbers[label] for label in _MARKER.findall(sections[key]) if label in numbers}
                 ),
+                "claim_refs": refs,
+                "unknown_claim_refs": unknown_refs.get(key, []),
             }
         )
     title = task.title or plan.title
@@ -496,24 +656,49 @@ async def _assemble(
 
 
 async def validate_guardrails(deps: ResearchDeps, state: ResearchState) -> ResearchState:
+    """Run the centralized validation pipeline (app/research/validation.py)."""
     async with deps.sessionmaker() as session:
         task = await load_task(session, state)
         report = await session.get(ResearchReport, uuid.UUID(state["report_id"]))
         assert report is not None  # noqa: S101 - written by the previous node
-        checks = await guardrail_checks(session, task, report)
-        failed = [c["name"] for c in checks if c["status"] == "failed"]
-        report.guardrails = {"passed": not failed, "checks": checks}
-        report.status = "validated" if not failed and report.citation_validated else "rejected"
-        for name in failed:
+        result = await validate_report(
+            session, task, report, attempt=state.get("synthesis_attempts", 1)
+        )
+        report.guardrails = result.as_dict()
+        report.citation_validated = result.citations_validated
+        report.status = "validated" if result.status != "BLOCKED" else "rejected"
+        for check in result.checks:
+            if check.status != "failed":
+                continue
             await emit(
                 session,
                 workspace_id=task.workspace_id,
                 task_id=task.id,
                 type="guardrail.failed",
-                payload={"check": name, "severity": "high", "message": f"guardrail {name} failed"},
+                payload={
+                    "check": check.name,
+                    "stage": check.stage,
+                    "severity": "high" if check.severity == "critical" else "medium",
+                    "message": f"guardrail {check.name} failed",
+                },
             )
+        await emit(
+            session,
+            workspace_id=task.workspace_id,
+            task_id=task.id,
+            type="report.validated",
+            payload={
+                "report_id": str(report.id),
+                "status": result.status,
+                "citation_validated": result.citations_validated,
+                "citations": result.metadata["citations"],
+                "checks": result.metadata["checks"],
+                "repaired": result.repaired,
+            },
+        )
         await session.commit()
-    return {"guardrail_failures": failed}
+    blocking = [c.name for c in result.checks if c.status == "failed" and c.severity == "critical"]
+    return {"guardrail_failures": blocking}
 
 
 def guardrail_router(state: ResearchState) -> str:
@@ -526,93 +711,6 @@ def guardrail_router(state: ResearchState) -> str:
     return "persist_results"
 
 
-async def guardrail_checks(
-    session: AsyncSession, task: ResearchTask, report: ResearchReport
-) -> list[dict[str, str]]:
-    sections = {s["key"]: s for s in report.sections}
-    citations = (
-        await session.scalars(select(Citation).where(Citation.report_id == report.id))
-    ).all()
-    urls = set(
-        (
-            await session.scalars(
-                select(Source.url).where(
-                    Source.workspace_id == task.workspace_id, Source.url.is_not(None)
-                )
-            )
-        ).all()
-    )
-    derived = (
-        await session.scalars(
-            select(Claim.text).where(Claim.task_id == task.id, Claim.claim_type == "derived")
-        )
-    ).all()
-    key_findings = [
-        line
-        for line in sections.get("key_findings", {}).get("markdown", "").splitlines()
-        if line.startswith("- ")
-    ]
-    narrative = "\n".join(
-        sections.get(k, {}).get("markdown", "")
-        for k in ("executive_summary", "key_findings", "detailed_findings", "limitations")
-    )
-
-    def check(name: str, ok: bool, detail: str) -> dict[str, str]:
-        return {"name": name, "status": "passed" if ok else "failed", "detail": detail}
-
-    unresolved = _MARKER.findall(report.markdown)
-    broken = sum(c.validation_status != "valid" for c in citations)
-    stray_urls = [u for u in _URL.findall(narrative) if u.rstrip(".,") not in urls]
-    return [
-        check(
-            "schema", all(k in sections for k, _ in SECTION_ORDER), "all report sections present"
-        ),
-        check(
-            "citations_resolve",
-            not unresolved and all(c.validation_status == "valid" for c in citations),
-            f"{len(unresolved)} unresolved marker(s); {broken} broken citation(s)",
-        ),
-        check(
-            "key_findings_cited",
-            bool(key_findings) and all(re.search(r"\[\d+\]", line) for line in key_findings),
-            f"{len(key_findings)} key finding(s)",
-        ),
-        check(
-            "no_unregistered_urls",
-            not stray_urls,
-            f"{len(stray_urls)} URL(s) not in the source registry",
-        ),
-        check(
-            "length",
-            report.word_count <= budget_of(task).max_report_words,
-            f"{report.word_count} words (limit {budget_of(task).max_report_words})",
-        ),
-        check(
-            "derived_not_quoted",
-            not any(
-                f'"{text}"' in report.markdown or f"“{text}”" in report.markdown for text in derived
-            ),
-            "derived claims are not presented as quotations",
-        ),
-        check(
-            "deterministic_label",
-            task.generation_mode != GenerationMode.DETERMINISTIC.value
-            or DETERMINISTIC_BANNER in report.markdown,
-            "deterministic output is labelled",
-        ),
-        check(
-            "redaction_clean",
-            redact(report.markdown) == report.markdown,
-            "no credential-like strings",
-        ),
-        check(
-            "no_echoed_instructions",
-            not _SUSPICIOUS.search(narrative),
-            "no instructions echoed from sources",
-        ),
-    ]
-
-
 # --- 19–20: persistence and completion ----------------------------------------------
 
 
@@ -622,7 +720,9 @@ async def persist_results(deps: ResearchDeps, state: ResearchState) -> ResearchS
         task.stop_reason = state.get("stop_reason") or task.stop_reason or "completion_criteria_met"
         if state.get("guardrail_failures") and state.get("report_id"):
             task.stop_reason = "guardrail_failed"
-        task.metrics = await quality_summary(session, task, final=True)
+        task.metrics = await quality_summary(session, task, final=True) | {
+            "guardrails_failed": list(state.get("guardrail_failures") or [])
+        }
         if state.get("report_id"):
             report = await session.get(ResearchReport, uuid.UUID(state["report_id"]))
             if report is not None:
@@ -645,19 +745,9 @@ async def _extend_provenance(
     citations = (
         await session.scalars(select(Citation).where(Citation.report_id == report.id))
     ).all()
-    claim_links = (
-        await session.execute(
-            select(ClaimEvidenceLink.claim_id, ClaimEvidenceLink.evidence_id)
-            .join(Claim, Claim.id == ClaimEvidenceLink.claim_id)
-            .where(Claim.task_id == task.id)
-        )
-    ).all()
-    claims_by_evidence: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
-    for claim_id, evidence_id in claim_links:
-        claims_by_evidence[evidence_id].append(claim_id)
     new_edges: set[tuple[uuid.UUID, uuid.UUID, str]] = set()
     for section in report.sections:
-        if not section["citation_labels"]:
+        if not section["citation_labels"] and not section.get("claim_refs"):
             continue
         sec = ProvenanceNode(
             id=new_id(),
@@ -687,15 +777,14 @@ async def _extend_provenance(
         for key in citation.section_keys:
             if ("report_section", key) in nodes:
                 new_edges.add((nodes[("report_section", key)], cit.id, "cites"))
-                for claim_id in claims_by_evidence[citation.evidence_id]:
-                    if ("claim", str(claim_id)) in nodes:
-                        new_edges.add(
-                            (
-                                nodes[("report_section", key)],
-                                nodes[("claim", str(claim_id))],
-                                "asserts",
-                            )
-                        )
+    # A section asserts exactly the claims it references (rendered from `[C#]`);
+    # no edge is inferred from shared evidence.
+    for section in report.sections:
+        for ref in section.get("claim_refs", []):
+            section_node = nodes.get(("report_section", section["key"]))
+            claim_node = nodes.get(("claim", ref["claim_id"]))
+            if section_node is not None and claim_node is not None:
+                new_edges.add((section_node, claim_node, "asserts"))
     await session.flush()
     for a, b, kind in sorted(new_edges, key=lambda e: (str(e[0]), str(e[1]), e[2])):
         session.add(

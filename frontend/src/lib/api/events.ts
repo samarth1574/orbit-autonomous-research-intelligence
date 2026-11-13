@@ -63,6 +63,7 @@ const EVENT_META: Record<string, EventMeta> = {
   "claim.verified": { label: "Claim verified", category: "verification", tone: "success" },
   "report.generated": { label: "Report generated", category: "report", tone: "primary" },
   "guardrail.failed": { label: "Guardrail failed", category: "report", tone: "danger" },
+  "report.validated": { label: "Report validated", category: "report", tone: "primary" },
   "task.completed": { label: "Research completed", category: "lifecycle", tone: "success" },
   "task.failed": { label: "Research failed", category: "lifecycle", tone: "danger" },
   "task.cancelled": { label: "Research cancelled", category: "lifecycle", tone: "neutral" },
@@ -168,6 +169,16 @@ export function describeEvent(event: ResearchEvent): string {
       ]);
     case "guardrail.failed":
       return join([text(p, "check"), text(p, "severity"), text(p, "message")]);
+    case "report.validated": {
+      const citations = isRecord(p.citations) ? p.citations : {};
+      return join([
+        text(p, "status"),
+        num(citations, "valid") !== null &&
+          num(citations, "total") !== null &&
+          `${formatNumber(num(citations, "valid"))}/${formatNumber(num(citations, "total"))} citations valid`,
+        p.repaired === true && "after one repair",
+      ]);
+    }
     case "task.completed": {
       const counts = isRecord(p.counts) ? p.counts : {};
       return join([

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.context import current_request_id
-from app.core.redaction import redact, redact_value
+from app.core.redaction import redact_diagnostics
 
 # Attributes every LogRecord has; anything else came from `extra=`.
 _STANDARD_ATTRS = frozenset(vars(logging.makeLogRecord({})).keys()) | {"message", "asctime"}
@@ -26,17 +26,17 @@ class JsonFormatter(logging.Formatter):
             "ts": datetime.fromtimestamp(record.created, tz=UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "message": redact(record.getMessage()),
+            "message": redact_diagnostics(record.getMessage()),
         }
         request_id = current_request_id()
         if request_id:
             payload["request_id"] = request_id
         for key, value in vars(record).items():
             if key not in _STANDARD_ATTRS and not key.startswith("_"):
-                payload[key] = redact_value(value)
+                payload[key] = redact_diagnostics(value)
         if record.exc_info:
             payload["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
-            payload["exc"] = redact(self.formatException(record.exc_info))
+            payload["exc"] = redact_diagnostics(self.formatException(record.exc_info))
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 

@@ -104,3 +104,25 @@ def test_json_formatter_redacts_message_extras_and_includes_request_id() -> None
     assert payload["headers"] == {"authorization": REDACTED}
     assert payload["request_id"] == "req-12345678"
     assert payload["level"] == "INFO"
+
+
+def test_json_formatter_masks_email_addresses_in_diagnostics() -> None:
+    record = logging.makeLogRecord(
+        {
+            "name": "orbit.test",
+            "levelno": logging.WARNING,
+            "levelname": "WARNING",
+            "msg": "provisioning failed for %s",
+            "args": ("researcher.one@example.org",),
+            "contact": {"owner": "ops+alerts@example.co.uk"},
+        }
+    )
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["message"] == "provisioning failed for r***@example.org"
+    assert payload["contact"] == {"owner": "o***@example.co.uk"}
+
+
+def test_report_redaction_keeps_contact_details_in_research_text() -> None:
+    # PII masking is for diagnostics only; reports may legitimately cite contacts.
+    text = "Contact the statistics office at data@stats.example.gov for the series."
+    assert redact(text) == text

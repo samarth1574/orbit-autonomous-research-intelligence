@@ -72,6 +72,22 @@ function ClaimDetail({ taskId, claimId }: { taskId: string; claimId: string }) {
               </Badge>
             ))}
           </div>
+          {data.report_section_keys.length > 0 ? (
+            <p className="text-[13px] text-muted-foreground">
+              Stated in the report under{" "}
+              {data.report_section_keys.map((key, index) => (
+                <span key={key}>
+                  {index > 0 ? ", " : null}
+                  <Link className="font-medium text-foreground underline-offset-2 hover:underline" to={`/research/${taskId}/report#section-${key}`}>
+                    {humanize(key)}
+                  </Link>
+                </span>
+              ))}
+              , with its verification status rendered by the backend.
+            </p>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">Not stated in the report narrative.</p>
+          )}
           <p className="text-[13px] text-muted-foreground">{verificationInfo(data.verification_status).description}</p>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="secondary" size="sm">

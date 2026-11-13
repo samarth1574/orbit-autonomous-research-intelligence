@@ -16,7 +16,7 @@ from enum import StrEnum
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import WorkspaceScope
@@ -26,11 +26,18 @@ MAX_SNIPPET_CHARS = 2000
 
 
 class ToolCapability(StrEnum):
+    """Every capability a research tool can have. All of them are read-only."""
+
     WEB_SEARCH = "web_search"
     ACADEMIC_SEARCH = "academic_search"
-    URL_FETCH = "url_fetch"
-    KB_RETRIEVAL = "kb_retrieval"
-    DOCUMENT_SEARCH = "document_search"
+    URL_FETCH = "url_fetch"  # GET only, SSRF-guarded (URL_EXTRACTION)
+    KB_RETRIEVAL = "kb_retrieval"  # workspace knowledge search (KNOWLEDGE_SEARCH)
+    DOCUMENT_SEARCH = "document_search"  # selected documents (DOCUMENT_READ)
+
+
+# The registry refuses any tool whose capability is not in this set. Report
+# generation is not a tool: it is a graph step that only reads persisted rows.
+READ_ONLY_CAPABILITIES: frozenset[ToolCapability] = frozenset(ToolCapability)
 
 
 SourceKindLiteral = Literal["document", "web_page", "academic_paper"]
@@ -47,6 +54,8 @@ class ToolInput(BaseModel):
 
 class ToolItem(BaseModel):
     """One retrieved item; becomes an `evidence` row (+ `sources` upsert)."""
+
+    model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1, max_length=500)
     snippet: str = Field(min_length=1, max_length=MAX_SNIPPET_CHARS)

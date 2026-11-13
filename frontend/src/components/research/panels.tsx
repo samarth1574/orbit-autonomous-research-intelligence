@@ -390,6 +390,11 @@ export function StoppingPanel({ quality, task }: { quality: Quality | undefined;
               <Badge tone={info.tone} dot>
                 {info.label}
               </Badge>
+              {task.termination ? (
+                <Badge tone="outline" title={task.termination.limit ? `Budget: ${task.termination.limit}` : "Termination code"}>
+                  {task.termination.code}
+                </Badge>
+              ) : null}
               <span className="font-mono text-[11px] text-subtle-foreground">{reason}</span>
             </div>
             {info.description ? <p className="mt-1.5 text-[13px] text-muted-foreground">{info.description}</p> : null}

@@ -125,4 +125,73 @@ describe("Report viewer", () => {
       expect(downloads).toEqual(["orbit-report-t1.md"]);
     });
   });
+
+  it("shows validation status and citation integrity counters", async () => {
+    const validated = {
+      ...report,
+      guardrails: {
+        passed: true,
+        status: "VALID",
+        checks: [{ name: "citations_resolve", status: "passed", detail: "2/2 resolve", stage: "citation_integrity", severity: "critical", executed: true }],
+        violations: [],
+        warnings: [],
+        reasons: [],
+        repaired: false,
+        metadata: { citations: { total: 2, valid: 2, invalid: 0, orphan: 0, unsupported: 0 } },
+      },
+    };
+    renderApp("/research/t1/report", api().on("GET", /^\/api\/research\/t1\/report$/, () => jsonResponse(validated)));
+    expect(await screen.findByText("Validation: valid")).toBeInTheDocument();
+    const integrity = screen.getByRole("region", { name: "Citation integrity" });
+    expect(within(integrity).getByText("Orphan").nextSibling?.textContent).toBe("0");
+    expect(within(integrity).getByText("Citations").nextSibling?.textContent).toBe("2");
+    expect(screen.getByRole("button", { name: "Markdown" })).toBeEnabled();
+  });
+
+  it("disables exports and explains a blocked report", async () => {
+    const blocked = {
+      ...report,
+      status: "rejected",
+      citation_validated: false,
+      guardrails: {
+        passed: false,
+        status: "BLOCKED",
+        checks: [{ name: "citations_resolve", status: "failed", detail: "1/2 resolve", stage: "citation_integrity", severity: "critical", executed: true }],
+        violations: [{ check: "citations_resolve", stage: "citation_integrity", detail: "1/2 resolve", items: [2] }],
+        warnings: [],
+        reasons: ["citations_resolve: 1/2 resolve"],
+        repaired: false,
+        metadata: { citations: { total: 2, valid: 1, invalid: 1, orphan: 0, unsupported: 0 } },
+      },
+    };
+    const fake = api().on("GET", /^\/api\/research\/t1\/report$/, () => jsonResponse(blocked));
+    renderApp("/research/t1/report", fake);
+    expect(await screen.findByText("Validation: blocked")).toBeInTheDocument();
+    expect(screen.getByText("Blocked by validation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Markdown" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "JSON" })).toBeDisabled();
+    expect(fake.requestsTo("GET", /\/export\//)).toHaveLength(0);
+  });
+
+  it("shows warnings without blocking exports", async () => {
+    const warned = {
+      ...report,
+      guardrails: {
+        passed: true,
+        status: "WARNING",
+        checks: [{ name: "no_overclaiming", status: "failed", detail: "1 finding uses assertive language", stage: "verification_alignment", severity: "warning", executed: true }],
+        violations: [],
+        warnings: [{ check: "no_overclaiming", stage: "verification_alignment", detail: "1 finding uses assertive language", items: ["C2"] }],
+        reasons: [],
+        repaired: true,
+        metadata: { citations: { total: 2, valid: 2, invalid: 0, orphan: 0, unsupported: 0 } },
+      },
+    };
+    renderApp("/research/t1/report", api().on("GET", /^\/api\/research\/t1\/report$/, () => jsonResponse(warned)));
+    expect(await screen.findByText("Validation: warnings")).toBeInTheDocument();
+    expect(screen.getByText("Validated with warnings")).toBeInTheDocument();
+    expect(screen.getByText("Warning-level")).toBeInTheDocument();
+    expect(screen.getByText(/passed after one repair/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "JSON" })).toBeEnabled();
+  });
 });

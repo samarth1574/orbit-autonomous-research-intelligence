@@ -11,7 +11,7 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
-from app.agents.base import NarrativeContext, PlanningContext
+from app.agents.base import FindingView, NarrativeContext, PlanningContext
 from app.models.research import GenerationMode
 from app.providers.text import tokenize
 from app.research import analysis as A
@@ -42,6 +42,16 @@ DETERMINISTIC_BANNER = (
     "rule-based offline mode without a language model. Its structure, citations and "
     "provenance are real; its prose is template-generated."
 )
+
+# Best-supported first when choosing which findings to headline.
+_STATUS_RANK = {
+    "verified": 0,
+    "partially_supported": 1,
+    "unable_to_verify": 2,
+    "unverified": 3,
+    "insufficient_evidence": 4,
+    "contradicted": 5,
+}
 
 _LEADING_VERB = re.compile(
     r"^(please\s+)?(analy[sz]e|assess|evaluate|investigate|examine|study|explore|compare|"
@@ -182,7 +192,7 @@ class HeuristicRoles:
             "knowledge_base_search": "user_documents",
         }
         return ResearchPlan(
-            title=topic[:120] if len(topic) >= 3 else "Research plan",
+            title=(topic[:1].upper() + topic[1:120]) if len(topic) >= 3 else "Research plan",
             objective=context.objective,
             sub_questions=sub_questions,
             steps=steps
@@ -302,21 +312,25 @@ class HeuristicRoles:
         )
 
     async def narrate(self, context: NarrativeContext) -> ReportNarrative:
+        """Findings are referenced as `[C#]`; the backend renders their verified status."""
+
         def cite(labels: list[str]) -> str:
             return " " + "".join(f"[{label}]" for label in labels[:3]) if labels else ""
 
-        central = sorted(
-            (f for f in context.findings if f.importance == "central"), key=lambda f: -f.confidence
-        )[:3] or list(context.findings[:3])
+        def strength(f: FindingView) -> tuple[int, float]:
+            return (_STATUS_RANK.get(f.status, 9), -f.confidence)
+
+        central = (
+            sorted((f for f in context.findings if f.importance == "central"), key=strength)[:3]
+            or sorted(context.findings, key=strength)[:3]
+        )
         summary = [DETERMINISTIC_BANNER, ""]
         if central:
             summary.append(
                 f"Across {len(context.plan.sub_questions)} sub-questions, ORBIT extracted "
                 f"{len(context.findings)} claims. The best-supported findings are:"
             )
-            summary += [
-                f"- {f.text}{cite(f.evidence_labels)} _(status: {f.status})_" for f in central
-            ]
+            summary += [f"- [{f.label}] {f.text}{cite(f.evidence_labels)}" for f in central]
         else:
             summary.append("No claims could be extracted from the collected evidence.")
         key: list[str] = []
@@ -327,11 +341,13 @@ class HeuristicRoles:
             if not mine:
                 details.append("_No supported findings for this sub-question._")
                 continue
-            top = max(mine, key=lambda f: f.confidence)
-            key.append(f"- **{sq.text}** {top.text}{cite(top.evidence_labels)}")
+            citable = [f for f in mine if f.evidence_labels]
+            if citable:  # a headline must be citable; uncited findings stay in the details
+                top = min(citable, key=strength)
+                key.append(f"- **{sq.text}** [{top.label}] {top.text}{cite(top.evidence_labels)}")
             details += [
-                f"- {f.text}{cite(f.evidence_labels)} — {f.status.replace('_', ' ')}"
-                for f in mine[:6]
+                f"- [{f.label}] {f.text}{cite(f.evidence_labels)}"
+                for f in sorted(mine, key=strength)[:6]
             ]
         unverified = sum(
             f.status in {"unverified", "insufficient_evidence"} for f in context.findings

@@ -34,6 +34,7 @@ export function taskDetail(overrides: Partial<TaskDetail> = {}): TaskDetail {
     gaps: [],
     last_event_seq: 4,
     error: null,
+    termination: { code: "COMPLETION_CRITERIA_MET", stop_reason: "completion_criteria_met", limit: null, terminal: true },
     ...overrides,
   };
 }

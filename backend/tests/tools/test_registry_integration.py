@@ -171,6 +171,7 @@ class _SloppyTool:
             snippet="A valid snippet.",
             source_kind="web_page",
             evidence_type="quotation",
+            url="https://public.example.org/valid",
         )
         bad = ToolItem.model_construct(
             title="", snippet="", source_kind="web_page", evidence_type="quotation"
@@ -186,6 +187,7 @@ async def test_output_validation_drops_invalid_items(
     )
     assert outcome.status is ToolStatus.OK
     assert [(i.title, i.rank) for i in outcome.items] == [("Valid", 2)]
+    assert outcome.rejected == [{"rank": 1, "reason": "schema_invalid"}]
 
 
 async def test_unexpected_exception_is_contained(settings: Settings, scope: WorkspaceScope) -> None:

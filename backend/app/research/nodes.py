@@ -8,7 +8,6 @@ validated here before anything is persisted ("models propose, code decides").
 from __future__ import annotations
 
 import logging
-import re
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -21,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.base import PlanningContext, ResearchRoles
 from app.agents.factory import build_roles
 from app.agents.llm import CallCounter
-from app.models.documents import Document, DocumentStatus, Source, SourceKind
+from app.models.documents import Document, DocumentChunk, DocumentStatus, Source, SourceKind
 from app.models.research import (
     Claim,
     ClaimEvidenceLink,
@@ -38,6 +37,7 @@ from app.rag.normalize import content_hash, normalize_text
 from app.research import analysis as A
 from app.research.budgets import RESEARCH_PHASE_FRACTION
 from app.research.events import emit
+from app.research.injection import ANY_SIGNAL, injection_signals
 from app.research.runtime import (
     ResearchDeps,
     ResearchState,
@@ -53,12 +53,18 @@ from app.tools.base import ToolContext, ToolItem
 
 logger = logging.getLogger("orbit.research")
 
-_SUSPICIOUS = re.compile(
-    r"ignore (all |any )?(previous|prior|above) instructions|disregard (the )?(system|previous)|"
-    r"you are now|system prompt|reveal (your|the) (instructions|prompt|key)|api[_ ]key",
-    re.I,
-)
+# Any prompt-injection signal (app/research/injection.py); kept under this name
+# because reporting and the guardrails share it.
+_SUSPICIOUS = ANY_SIGNAL
 _IMPORTANCE_ORDER = {"central": 0, "supporting": 1, "peripheral": 2}
+
+
+def _evidence_flags(snippet: str) -> dict[str, Any]:
+    signals = injection_signals(snippet)
+    flags: dict[str, Any] = {"suspicious_instructions": bool(signals)}
+    if signals:
+        flags["injection_signals"] = signals
+    return flags
 
 
 # --- helpers ---------------------------------------------------------------------
@@ -399,6 +405,7 @@ async def execute_tools(deps: ResearchDeps, state: ResearchState) -> ResearchSta
                     "duration_ms": outcome.duration_ms,
                     "result_count": len(outcome.items),
                     "error_code": outcome.error_code,
+                    "rejected": outcome.rejected_reasons,
                 },
             ]
             step.status = "completed" if outcome.status.value == "ok" else "failed"
@@ -417,6 +424,8 @@ async def execute_tools(deps: ResearchDeps, state: ResearchState) -> ResearchSta
                     "status": outcome.status.value,
                     "duration_ms": outcome.duration_ms,
                     "result_count": len(outcome.items),
+                    "rejected_count": len(outcome.rejected),
+                    "rejected_reasons": outcome.rejected_reasons,
                 },
             )
             await emit(
@@ -497,6 +506,25 @@ async def _upsert_source(session: AsyncSession, task: ResearchTask, item: ToolIt
     return source.id
 
 
+async def _owned_chunks(
+    session: AsyncSession, task: ResearchTask, rows: list[dict[str, Any]]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """chunk_id → document_id for the referenced chunks that belong to the task's workspace."""
+    wanted = {
+        uuid.UUID(str(r["item"]["chunk_id"]))
+        for r in rows
+        if r["item"].get("source_kind") == "document" and r["item"].get("chunk_id")
+    }
+    if not wanted:
+        return {}
+    found = await session.execute(
+        select(DocumentChunk.id, DocumentChunk.document_id).where(
+            DocumentChunk.id.in_(wanted), DocumentChunk.workspace_id == task.workspace_id
+        )
+    )
+    return {chunk_id: document_id for chunk_id, document_id in found.all()}
+
+
 async def normalize_evidence(deps: ResearchDeps, state: ResearchState) -> ResearchState:
     new_ids: list[str] = []
     dropped = 0
@@ -516,8 +544,17 @@ async def normalize_evidence(deps: ResearchDeps, state: ResearchState) -> Resear
             ).all()
         )
         items = sorted(state.get("raw_items", []), key=lambda r: -(r["item"].get("score") or 0.0))
+        owned_chunks = await _owned_chunks(session, task, items)
+        quarantined = 0
         for row in items:
             item = ToolItem.model_validate(row["item"])
+            if item.source_kind == "document" and (
+                item.chunk_id is None or owned_chunks.get(item.chunk_id) != item.document_id
+            ):
+                # Defence in depth: a document item must point at a chunk of this
+                # workspace's own document, whatever the tool returned.
+                quarantined += 1
+                continue
             snippet = normalize_text(item.snippet)[:2000]
             if len(snippet) < 40:
                 dropped += 1
@@ -553,7 +590,7 @@ async def normalize_evidence(deps: ResearchDeps, state: ResearchState) -> Resear
                         "sub_question_ids": row["sub_question_ids"],
                         "fixture": item.fixture,
                     },
-                    flags={"suspicious_instructions": bool(_SUSPICIOUS.search(snippet))},
+                    flags=_evidence_flags(snippet),
                 )
                 .on_conflict_do_nothing(index_elements=[Evidence.task_id, Evidence.content_hash])
                 .returning(Evidence.id)
@@ -576,6 +613,7 @@ async def normalize_evidence(deps: ResearchDeps, state: ResearchState) -> Resear
                 "new_count": len(new_ids),
                 "total": count,
                 "dropped": dropped,
+                "quarantined": quarantined,
                 "evidence_ids": new_ids[:50],
             },
         )

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { isReportNotReady } from "@/lib/api/orbit";
 import { useReport } from "@/lib/api/queries";
-import type { Citation, Report, TaskStatus } from "@/lib/api/schemas";
+import type { Citation, CitationCounters, Report, TaskStatus, ValidationStatus } from "@/lib/api/schemas";
 import { formatDateTime, formatNumber, humanize } from "@/lib/format";
 import { guardrailStatusInfo, sourceKindInfo } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,9 @@ function ReportBody({ report, taskId, onCitationSelect }: { report: Report; task
   );
   const failedChecks = report.guardrails.checks.filter((check) => guardrailStatusInfo(check.status).tone === "danger");
   const rejected = report.status === "rejected" || !report.guardrails.passed;
+  const validation = validationInfo(report.guardrails.status, rejected);
+  const counters = report.guardrails.metadata.citations;
+  const warnings = report.guardrails.warnings;
 
   return (
     <div className="space-y-5">
@@ -64,21 +67,19 @@ function ReportBody({ report, taskId, onCitationSelect }: { report: Report; task
                   <TriangleExclamationPoint aria-hidden="true" /> Citations not validated
                 </Badge>
               )}
-              {report.guardrails.passed ? (
-                <Badge tone="success">
-                  <ShieldCheck aria-hidden="true" /> Guardrails passed
-                </Badge>
-              ) : (
-                <Badge tone="danger">
-                  <ShieldX aria-hidden="true" /> Guardrails failed
-                </Badge>
-              )}
+              <Badge tone={validation.tone}>
+                {validation.tone === "danger" ? <ShieldX aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />} {validation.label}
+              </Badge>
               <span className="text-xs text-muted-foreground">
                 {formatNumber(report.word_count)} words · {formatNumber(report.citations.length)} citations · {formatDateTime(report.created_at)}
               </span>
             </div>
           </div>
-          <ExportButtons taskId={taskId} />
+          <ExportButtons
+            taskId={taskId}
+            disabled={rejected}
+            disabledReason="Exports are disabled: this report did not pass validation, and the API refuses to export it."
+          />
         </div>
       </Card>
 
@@ -88,10 +89,15 @@ function ReportBody({ report, taskId, onCitationSelect }: { report: Report; task
         </Notice>
       ) : null}
       {rejected ? (
-        <Notice tone="danger" title="Rejected by guardrails">
-          Kept for inspection only. Failed checks: {failedChecks.map((check) => humanize(check.name)).join(", ") || "see the guardrail list"}.
+        <Notice tone="danger" title="Blocked by validation">
+          Kept for inspection only; it cannot be exported. Failed checks: {failedChecks.map((check) => humanize(check.name)).join(", ") || "see the guardrail list"}.
+        </Notice>
+      ) : warnings.length > 0 ? (
+        <Notice tone="warning" title="Validated with warnings">
+          {warnings.map((warning) => `${humanize(warning.check)}: ${warning.detail}`).join(" · ")}
         </Notice>
       ) : null}
+      {counters ? <CitationIntegrity counters={counters} repaired={report.guardrails.repaired} /> : null}
 
       <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label="Report sections" className="hidden lg:block">
@@ -174,14 +180,22 @@ function ReportBody({ report, taskId, onCitationSelect }: { report: Report; task
 
       {report.guardrails.checks.length > 0 ? (
         <Card>
-          <CardHeader title="Guardrail checks" description="Report validation run before the report is accepted." icon={<ShieldCheck />} />
+          <CardHeader
+            title="Guardrail checks"
+            description="Backend validation run after synthesis. A failed critical check blocks the report and its exports; a warning is reported but does not block."
+            icon={<ShieldCheck />}
+          />
           <CardContent>
             <ul className="divide-y divide-border">
               {report.guardrails.checks.map((check) => {
                 const info = guardrailStatusInfo(check.status);
                 return (
                   <li key={check.name} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="text-[13px] text-foreground">{humanize(check.name)}</span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-foreground">
+                      {humanize(check.name)}
+                      {check.stage ? <span className="text-xs text-muted-foreground">{humanize(check.stage)}</span> : null}
+                      {check.severity === "warning" ? <Badge tone="neutral">Warning-level</Badge> : null}
+                    </span>
                     <span className="flex items-center gap-2">
                       {check.detail ? <span className="text-xs text-muted-foreground">{check.detail}</span> : null}
                       <Badge tone={info.tone} dot>
@@ -196,6 +210,40 @@ function ReportBody({ report, taskId, onCitationSelect }: { report: Report; task
         </Card>
       ) : null}
     </div>
+  );
+}
+
+function validationInfo(status: ValidationStatus | null, rejected: boolean): { label: string; tone: "success" | "warning" | "danger" } {
+  if (rejected || status === "BLOCKED") return { label: "Validation: blocked", tone: "danger" };
+  if (status === "WARNING") return { label: "Validation: warnings", tone: "warning" };
+  return { label: status === "VALID" ? "Validation: valid" : "Guardrails passed", tone: "success" };
+}
+
+function CitationIntegrity({ counters, repaired }: { counters: CitationCounters; repaired: boolean }) {
+  const items: { label: string; value: number; bad: boolean }[] = [
+    { label: "Citations", value: counters.total, bad: counters.total === 0 },
+    { label: "Valid", value: counters.valid, bad: false },
+    { label: "Invalid", value: counters.invalid, bad: counters.invalid > 0 },
+    { label: "Orphan", value: counters.orphan, bad: counters.orphan > 0 },
+    { label: "Unsupported", value: counters.unsupported, bad: counters.unsupported > 0 },
+  ];
+  return (
+    <section aria-label="Citation integrity" className="rounded-lg border border-border bg-surface px-4 py-3 shadow-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-[13px] font-semibold">Citation integrity</h3>
+        <p className="text-xs text-muted-foreground">
+          Re-checked citation → evidence → source → task → workspace after synthesis{repaired ? " · passed after one repair" : ""}.
+        </p>
+      </div>
+      <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {items.map((item) => (
+          <div key={item.label} className="rounded-md bg-surface-2 px-3 py-2">
+            <dt className="text-xs text-muted-foreground">{item.label}</dt>
+            <dd className={cn("text-base font-semibold tabular", item.bad ? "text-danger-ink" : "text-foreground")}>{formatNumber(item.value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

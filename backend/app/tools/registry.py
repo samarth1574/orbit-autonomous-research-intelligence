@@ -6,12 +6,23 @@ import asyncio
 import logging
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.tools.base import Tool, ToolContext, ToolError, ToolInput, ToolItem, ToolSpec, ToolStatus
+from app.tools.base import (
+    READ_ONLY_CAPABILITIES,
+    Tool,
+    ToolContext,
+    ToolError,
+    ToolInput,
+    ToolItem,
+    ToolSpec,
+    ToolStatus,
+)
+from app.tools.validation import validate_items
 
 logger = logging.getLogger("orbit.tools")
 
@@ -23,6 +34,15 @@ class ToolOutcome:
     items: list[ToolItem]
     duration_ms: int
     error_code: str | None = None
+    rejected: list[dict[str, object]] = field(default_factory=list)  # quarantined items
+
+    @property
+    def rejected_reasons(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for entry in self.rejected:
+            reason = str(entry["reason"])
+            counts[reason] = counts.get(reason, 0) + 1
+        return dict(sorted(counts.items()))
 
 
 class ToolRegistry:
@@ -31,6 +51,10 @@ class ToolRegistry:
         for tool in tools:
             if tool.spec.name in self._tools:
                 raise ValueError(f"duplicate tool name {tool.spec.name!r}")
+            if tool.spec.capability not in READ_ONLY_CAPABILITIES:
+                # Only read-only research capabilities can ever be registered: no shell,
+                # code execution, filesystem, secrets, database writes or arbitrary HTTP.
+                raise ValueError(f"tool {tool.spec.name!r} has a non-allowlisted capability")
             self._tools[tool.spec.name] = tool
 
     def names(self) -> list[str]:
@@ -77,10 +101,14 @@ class ToolRegistry:
         except Exception as exc:  # adapter bug or unexpected upstream failure
             logger.warning("tool failed", extra={"tool": name, "error_type": type(exc).__name__})
             return outcome(ToolStatus.ERROR, [], "tool_failed")
-        validated: list[ToolItem] = []
-        for rank, item in enumerate(items[: call.max_results], start=1):
-            try:
-                validated.append(ToolItem.model_validate(item.model_dump() | {"rank": rank}))
-            except ValidationError:
-                continue  # invalid items never become evidence
-        return outcome(ToolStatus.OK, validated, None)
+        checked = validate_items(
+            list(items)[: call.max_results], tool.spec, today=datetime.now(UTC).date()
+        )
+        if checked.rejected:
+            logger.info(
+                "tool output quarantined",
+                extra={"tool": name, "rejected": len(checked.rejected), **checked.reasons},
+            )
+        result = outcome(ToolStatus.OK, checked.accepted, None)
+        result.rejected.extend(checked.rejected)
+        return result

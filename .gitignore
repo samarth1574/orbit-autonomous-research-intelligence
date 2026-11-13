@@ -128,3 +128,4 @@ Thumbs.db
 # --- Claude Code local settings (project-shared settings stay tracked) --------
 .claude/settings.local.json
 .claude/launch.json
+.claude/worktrees/

@@ -122,7 +122,17 @@ class SafeError(BaseModel):
     message: str
 
 
+class Termination(BaseModel):
+    """Why a run stopped, as a stable code (e.g. TOOL_LIMIT) plus the raw stop reason."""
+
+    code: str
+    stop_reason: str
+    limit: str | None = None  # the budget key for *_LIMIT codes
+    terminal: bool  # False while the task is still running
+
+
 class TaskDetail(TaskSummary):
+    termination: Termination | None = None
     budgets: dict[str, Any]
     budget_usage: dict[str, Any]
     options: dict[str, Any]
@@ -209,6 +219,7 @@ class ClaimDetail(ClaimSummary):
     conflicts: list[ConflictRef]
     citation_labels: list[int]
     provenance_path: list[uuid.UUID]
+    report_section_keys: list[str] = Field(default_factory=list)
 
 
 class ConflictView(BaseModel):
@@ -225,11 +236,22 @@ class ConflictList(BaseModel):
     items: list[ConflictView]
 
 
+class ClaimRef(BaseModel):
+    """A claim a report section states, with the citations on the same line."""
+
+    label: str
+    claim_id: uuid.UUID
+    status: str
+    line: int
+    citations: list[int] = Field(default_factory=list)
+
+
 class ReportSection(BaseModel):
     key: str
     heading: str
     markdown: str
     citation_labels: list[int]
+    claim_refs: list[ClaimRef] = Field(default_factory=list)
 
 
 class ReportCitation(BaseModel):
@@ -244,13 +266,33 @@ class ReportCitation(BaseModel):
 
 class GuardrailCheck(BaseModel):
     name: str
-    status: str
+    status: Literal["passed", "failed", "skipped"]
     detail: str
+    stage: str | None = None  # None for reports validated before guardrails v2
+    severity: Literal["critical", "warning"] | None = None
+    executed: bool = True
+    count: int | None = None
+
+
+class GuardrailFinding(BaseModel):
+    check: str
+    stage: str
+    detail: str
+    items: list[Any] = Field(default_factory=list)
 
 
 class Guardrails(BaseModel):
+    """Outcome of the validation pipeline (app/research/validation.py)."""
+
     passed: bool
+    status: Literal["VALID", "WARNING", "BLOCKED"] | None = None
     checks: list[GuardrailCheck]
+    violations: list[GuardrailFinding] = Field(default_factory=list)
+    warnings: list[GuardrailFinding] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    repaired: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    validator_version: str | None = None
 
 
 class ReportView(BaseModel):

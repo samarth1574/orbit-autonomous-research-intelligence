@@ -12,7 +12,15 @@ import { downloadBlob } from "@/lib/download";
  * Downloads the persisted Markdown / JSON artifacts through the authenticated
  * export endpoints (a plain link cannot carry the bearer token).
  */
-export function ExportButtons({ taskId, disabled = false }: { taskId: string; disabled?: boolean }) {
+export function ExportButtons({
+  taskId,
+  disabled = false,
+  disabledReason = "Exports are available once the task has a report.",
+}: {
+  taskId: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}) {
   const exporter = useExportReport(taskId);
   const [pending, setPending] = useState<ExportFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +57,7 @@ export function ExportButtons({ taskId, disabled = false }: { taskId: string; di
   return (
     <div className="flex flex-col items-end gap-1">
       {disabled ? (
-        <Tooltip content="Exports are available once the task has a report.">
+        <Tooltip content={disabledReason}>
           <span tabIndex={0}>{buttons}</span>
         </Tooltip>
       ) : (
