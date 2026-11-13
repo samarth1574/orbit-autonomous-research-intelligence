@@ -17,8 +17,8 @@ _Last updated: 2026-11-13_
 | 8 — Persistence and streaming | Done |
 | 9 — Frontend foundation | Done |
 | 10 — Intelligence frontend | Done |
-| 11 — Guardrails and evaluation | **Next** |
-| 12 — Production and release | Not started |
+| 11 — Guardrails and evaluation | **In progress** — guardrails done and pushed; evaluation framework in progress |
+| 12 — Production and release | **In progress** — worker lifecycle, system status and recovery done; E2E, containers and deployment docs in progress |
 | 13 — Independent final audit | Not started |
 
 ## Repository
@@ -80,6 +80,20 @@ _Last updated: 2026-11-13_
   with sanitized Markdown and a citation → evidence → source drawer, Claim
   Detail, Evidence Explorer, Provenance Explorer, History, Sources,
   Analytics, Settings. ADR 0009 records the toolchain.
+
+## Phase 11–12 progress log
+
+| Commit | Milestone | Verified | Pushed |
+|---|---|---|---|
+| `a33a615` | Report validation pipeline, claim grounding, verification alignment, citation integrity, export gating, injection boundary, tool-output quarantine, termination codes | backend 633 passed / 13 skipped and frontend 65 passed in a clean worktree; CI green | `main` |
+| `1607a26` | Task phases, validated status transitions, worker heartbeat, `GET /api/system/status`, Settings card (migration `0004_lifecycle`) | clean worktree 649 passed / 13 skipped; frontend 67; CI green | `main` |
+| `8c49a9f` | Fixes: `[E#]` markers no longer stripped by repair; exact length fitting; exhausted jobs reaped (`worker_lost`); API-restart test | clean worktree 655 passed / 13 skipped; CI green | `main` |
+| `90957e7` | Worker survives database interruptions; `docs/security.md`; architecture lifecycle and resilience table | 661 passed / 8 skipped | `main` |
+| `080ca9c` | `docs/interview-questions.md`, `docs/demo-script.md` | docs only | `main` |
+
+Branch note: pushes go to `main` only (the user chose this on 2026-11-13 after
+a push of `completion/phase-11-13` was not permitted); the local completion
+branch is kept in sync with `main`.
 
 ## Last successful test run
 
@@ -144,7 +158,14 @@ Brave adapter against the real API; Playwright E2E specs (written, not run);
    labelled deterministic mode.
 3. Retrieval enables pgvector ≥ 0.8 iterative scans only when available.
 
-## Next exact action
+## Next exact action (superseded below when Phase 11 closes)
+
+Merge the evaluation framework (retrieval-v2, security and research suites,
+`python -m evals` CLI, thresholds and baselines) and the Phase 12 delivery
+work (Playwright E2E run, containers, CI jobs, deployment docs, screenshots),
+re-run every gate, then the Phase 13 audit.
+
+## Previous next action
 
 Phase 11: gitleaks in CI, adversarial prompt-injection suite, per-tool rate
 limits, upload and SSRF hardening review, the deterministic research
