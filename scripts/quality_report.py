@@ -11,7 +11,7 @@ Usage (from the repository root, with the dev database running):
 
     eval "$(scripts/dev-postgres.sh env)"
     python3 scripts/quality_report.py            # writes release/final-quality-report.json
-    python3 scripts/quality_report.py --e2e      # also run the Playwright suite (needs a running stack)
+    python3 scripts/quality_report.py --e2e      # also run the Playwright suite via scripts/e2e-stack.sh
 """
 
 from __future__ import annotations
@@ -140,8 +140,15 @@ def main() -> int:
             run("frontend tests (vitest)", [pnpm, "test"], FRONTEND, parse="vitest"),
             run("frontend build (vite)", [pnpm, "build"], FRONTEND),
         ]
+        # The E2E script builds the web app with its own settings, starts API + worker
+        # + web, runs Playwright and stops everything; it runs after the plain frontend
+        # build so neither overwrites the other's `dist/`.
         gates.append(
-            run("browser E2E (playwright)", [pnpm, "e2e"], FRONTEND)
+            run(
+                "browser E2E (playwright, scripts/e2e-stack.sh run)",
+                ["bash", "scripts/e2e-stack.sh", "run"],
+                ROOT,
+            )
             if args.e2e
             else skipped("browser E2E (playwright)", "not requested (--e2e) in this run")
         )
