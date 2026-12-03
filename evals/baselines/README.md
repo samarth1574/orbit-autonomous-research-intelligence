@@ -110,7 +110,9 @@ and qualifier-number fixes.
   0.641; recall, CER and every other metric are unchanged. The file also
   gains the ten informational review-routing metrics
   (`auto_accept_rate[conf>=t]`, `escaped_errors[conf>=t]`), so it now holds
-  35 metrics. No threshold changed.
+  35 metrics. No threshold changed. CI's Ubuntu 5.5.0 misread an NPI too:
+  with the check it scores precision 0.972, F1 0.893, fax F1 0.684
+  (run 47174839073, against 0.967 / 0.891 / 0.675 before).
 - **`security-v1-deterministic.json`** was re-recorded for two new upload
   cases (`sec-upload-012`: a decompression-bomb PNG header is rejected;
   `sec-upload-093`: a real scan is accepted as an image): 120/120 cases pass,

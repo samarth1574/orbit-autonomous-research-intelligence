@@ -141,7 +141,8 @@ blocked on an API key. See [docs/document-ai.md](docs/document-ai.md).
   and `ocr-sweep`; per-call model
   latency and cost in research tasks and the UI; Tesseract in the Docker
   image and CI. Measured on Homebrew's Tesseract 5.5.5, Ubuntu 24.04's 5.3.4
-  and CI's Ubuntu 26.04 5.5.0 (the two Ubuntu builds score identically).
+  and CI's Ubuntu 26.04 5.5.0 (the two Ubuntu builds scored identically;
+  5.5.0 is re-measured on every CI run).
 
 ## Phase 11–13 commit log
 

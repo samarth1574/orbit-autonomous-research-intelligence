@@ -139,8 +139,7 @@ misread one is refused, not returned). **Review routing**: sending documents
 whose OCR confidence is below 0.9 to a person would auto-accept 15/30 with
 none of the 7 wrong values escaping review; the product's 0.6 page flag
 would let 5 of 7 through (threshold read off this corpus, so measured, not
-deployed); Ubuntu's Tesseract packages (5.5.0 in CI,
-5.3.4 on 24.04) score 0.891.
+deployed); CI's Ubuntu Tesseract 5.5.0 scores 0.893 (P 0.972).
 `python -m evals compare` runs the same documents through models × prompt
 versions and tabulates accuracy, p50/p95 latency, tokens and estimated
 $ / 1k documents; **no live model numbers yet** (no API key — those rows

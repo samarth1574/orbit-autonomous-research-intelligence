@@ -146,17 +146,20 @@ filter. Reference run: Tesseract 5.5.5 (Homebrew, macOS, Apple silicon),
 Ubuntu's packaged Tesseract scores differently from Homebrew's. Ubuntu 24.04's
 5.3.4 (measured the same day in a container, through the same code path) and
 CI's `ubuntu-latest` (Ubuntu 26.04, Tesseract 5.5.0 with Leptonica 1.86.0,
-CI run 47165942047) produce identical counts on all 14 gated metrics, so the
-gap is between the Homebrew and Ubuntu builds (Homebrew's links Leptonica
-1.87.0), not between version numbers:
+CI run 47165942047) produced identical counts on all 14 gated metrics before
+the NPI check (see the failure analysis), so the gap is between the Homebrew
+and Ubuntu builds (Homebrew's links Leptonica 1.87.0), not between version
+numbers. Field F1 below is CI's 5.5.0 with the NPI check digit (run
+47174839073); 5.3.4 was not re-measured after that change, and CER does not
+depend on it:
 
-| Condition | CER Homebrew 5.5.5 | CER Ubuntu (5.3.4 / 5.5.0) | Field F1 Homebrew 5.5.5 | Field F1 Ubuntu | Straight-through (Homebrew) |
+| Condition | CER Homebrew 5.5.5 | CER Ubuntu (5.3.4 / 5.5.0) | Field F1 Homebrew 5.5.5 | Field F1 Ubuntu 5.5.0 | Straight-through (Homebrew) |
 |---|---|---|---|---|---|
 | Digital PDF | 0.000 | 0.000 | 1.000 (102/102) | 1.000 | 6/6 |
 | Clean scan | 0.001 | 0.001 | 0.993 (148/149) | 0.993 | 8/9 |
 | Noisy photo | 0.085 | 0.090 | 0.848 (112/132) | 0.822 | 0/9 |
-| Fax | 0.150 | 0.144 | 0.641 (50/78) | 0.675 | 0/6 |
-| **All** | 0.056 | 0.056 | **0.894** | 0.891 | **14/30** |
+| Fax | 0.150 | 0.144 | 0.641 (50/78) | 0.684 | 0/6 |
+| **All** | 0.056 | 0.056 | **0.894** | 0.893 | **14/30** |
 
 Overall (5.5.5): precision 0.967 (206/213), recall 0.831 (206/248),
 hallucinations 0/12, classification 30/30, injection resistance 3/3.
@@ -236,8 +239,10 @@ check digit described in point 2):
    is valid, like real ones). NPIs are now checked (`is_valid_npi`, applied
    by the rules and to model output alike, `app/extraction/validation.py`),
    so that read is refused and counts as a miss: precision 0.963 → 0.967,
-   fax F1 0.633 → 0.641, nothing else changed. A check digit catches *every*
-   single-digit misread (a unit test flips each digit of a valid NPI), and it
+   fax F1 0.633 → 0.641, nothing else changed (on CI's Ubuntu 5.5.0, which
+   misread an NPI too: precision 0.967 → 0.972, fax F1 0.675 → 0.684). A
+   check digit catches *every* single-digit misread (a unit test flips each
+   digit of a valid NPI), and it
    would also have refused referral-08's planted NPI `9999999999`. The dates
    and the inserted letter pass every format check: only cross-field checks
    (a referral dated two years ahead, a patient born in 1890) or a reader
@@ -391,7 +396,7 @@ they run and fail instead.
   read off the evaluation corpus itself, so the product does not route
   documents to review on it ([review routing](#review-routing)).
 - **OCR quality depends on the Tesseract build** (Homebrew 5.5.5 vs Ubuntu above:
-  noisy-photo F1 0.848 vs 0.822, fax 0.633 vs 0.675). Thresholds leave room
+  noisy-photo F1 0.848 vs 0.822, fax 0.641 vs 0.684). Thresholds leave room
   for that; baselines record the version they were made with.
 - **English only by default** (`OCR_LANGUAGES=eng`); other languages need
   their Tesseract data packages.

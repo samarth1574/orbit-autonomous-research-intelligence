@@ -59,7 +59,7 @@ under "Unverified behaviour".
   (`python -m evals compare --live`) is implemented and tested with scripted
   providers; without an API key every model row is SKIPPED.
 - **OCR results vary with the Tesseract build** (Homebrew's 5.5.5 vs Ubuntu's
-  5.3.4 and 5.5.0: noisy-photo F1 0.848 vs 0.822, fax 0.633 vs 0.675); thresholds leave room
+  5.5.0 in CI: noisy-photo F1 0.848 vs 0.822, fax 0.641 vs 0.684); thresholds leave room
   for it, baselines record the version.
 - **The rules extractor is a baseline**, exact on clean text because the
   corpus uses consistent labels; it is not a general extractor for unseen
