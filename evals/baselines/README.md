@@ -96,8 +96,9 @@ and qualifier-number fixes.
 ## Added 2026-12-03 (Document AI)
 
 - **`extraction-v1-tesseract.json`** was recorded with Homebrew's Tesseract
-  5.5.5 on macOS. CI installs Ubuntu 24.04's Tesseract 5.3.4, measured the
-  same day: every threshold passes, and the comparison flags one informational
+  5.5.5 on macOS. CI's `ubuntu-latest` (Ubuntu 26.04) installs Tesseract 5.5.0,
+  which scores identically to Ubuntu 24.04's 5.3.4 (measured the same day in a
+  container): every threshold passes, and the comparison flags one informational
   regression, `rules/field_f1[scan_noisy]` 0.848 → 0.822 (fax F1 moves the
   other way, 0.633 → 0.675). Regressions gate only with
   `--fail-on-regression`, which CI does not pass; re-record this file when the

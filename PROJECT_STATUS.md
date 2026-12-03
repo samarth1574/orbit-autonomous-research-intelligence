@@ -137,7 +137,8 @@ blocked on an API key. See [docs/document-ai.md](docs/document-ai.md).
   extractor with two prompt versions; `python -m evals compare` (model ×
   prompt × effort, latency, tokens, cost) and `ocr-sweep`; per-call model
   latency and cost in research tasks and the UI; Tesseract in the Docker
-  image and CI. Measured on Tesseract 5.5.5 and on Ubuntu's 5.3.4 (CI).
+  image and CI. Measured on Homebrew's Tesseract 5.5.5, Ubuntu 24.04's 5.3.4
+  and CI's Ubuntu 26.04 5.5.0 (the two Ubuntu builds score identically).
 
 ## Phase 11–13 commit log
 
@@ -168,7 +169,8 @@ Phase 14 (2026-12-03, locally; CI on its commit): ruff, ruff format, mypy
 strict (187 files); backend tests with PostgreSQL and
 `ORBIT_REQUIRE_TESSERACT=1` (801 passed; 13 live / opt-in / optional-extra
 tests skipped); `python -m evals run --category extraction --no-db` (PASS on
-Tesseract 5.5.5 and on Ubuntu's 5.3.4); `security-v1` 120/120; frontend
+Tesseract 5.5.5, on Ubuntu 24.04's 5.3.4 and in CI on Ubuntu 26.04's 5.5.0);
+`security-v1` 120/120; frontend
 typecheck, lint, 106 tests, build. The release report in `release/` records
 the Phase 13 release commit and was not regenerated.
 
@@ -190,7 +192,7 @@ Docker buildx; CI builds and smoke-tests them). See
 | PostgreSQL | 17.12 + pgvector 0.8.7 (Homebrew) via `scripts/dev-postgres.sh` on localhost:54329; CI: `pgvector/pgvector:pg17` |
 | Node.js / pnpm | 25.3.0 locally (the project pins Node 26 LTS in `.nvmrc` and CI) / 10.28.0 |
 | Docker | Colima without buildx: images and the Compose stack are built and smoke-tested in CI only; a plain container was used to measure Ubuntu's Tesseract 5.3.4 |
-| Tesseract | 5.5.5 (Homebrew) locally; 5.3.4 (Ubuntu 24.04 package) in CI; Debian's package in the backend image |
+| Tesseract | 5.5.5 (Homebrew) locally; 5.5.0 (Ubuntu 26.04 package, `ubuntu-latest`) in CI; 5.3.4 (Ubuntu 24.04) measured in a container; Debian's package in the backend image |
 | Playwright | 1.65.0, Chromium 1254 (installed locally for the E2E run) |
 
 ## Deviations from the brief

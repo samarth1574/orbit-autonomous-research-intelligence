@@ -342,7 +342,7 @@ Acceptance criteria:
 
 - [x] A scan uploaded through the API is ingested with page-aware chunks and an OCR summary; without OCR it fails with `ocr_unavailable`, never as an empty document (`tests/db/test_documents_db.py`)
 - [x] Fake and oversized images are rejected before storage (security-v1 `sec-upload-003`, `-004`, `-012`; 120/120 pass)
-- [x] `extraction-v1` passes its thresholds in CI with Ubuntu's Tesseract, and BLOCKED (exit 2) when Tesseract is missing (measured on 5.5.5 and 5.3.4)
+- [x] `extraction-v1` passes its thresholds in CI with Ubuntu's Tesseract, and BLOCKED (exit 2) when Tesseract is missing (measured on Homebrew's 5.5.5, Ubuntu 24.04's 5.3.4 and CI's Ubuntu 26.04 5.5.0)
 - [x] OCR defaults chosen by a measured sweep, not by guesswork (`python -m evals ocr-sweep`)
 - [x] Model rows report SKIPPED without `--live` or a key, never PASS; cost is never guessed for an unpriced model (`tests/test_extraction_eval.py`, `tests/test_extraction.py`)
 - [ ] Live model comparison numbers (blocked: no API key)

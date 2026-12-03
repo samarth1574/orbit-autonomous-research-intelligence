@@ -1,5 +1,5 @@
 {
-  "_comment": "extraction-v1 gates for the product OCR path (Tesseract, PSM 4, 3x3 median filter) and the deterministic rules extractor. Measured on 2026-12-03 with tesseract 5.5.5: CER digital 0.000, clean scans 0.001, noisy photos 0.085, faxes 0.150; rules field F1 0.892 overall (digital 1.000, clean 0.993, noisy 0.848, fax 0.633), precision 0.963, hallucination 0/12, classification 30/30, injection resistance 3/3. CI runs Ubuntu 24.04's tesseract 5.3.4, measured the same day: field F1 0.891 (noisy 0.822, fax 0.675), precision 0.967, CER noisy 0.090, fax 0.144; every gate passes on both builds. Invariants (classification, injection resistance, no hallucination on clean input) are gated with no margin; quality floors sit below the measured values to absorb Tesseract version differences (CI uses the Ubuntu package). Noisy-photo and fax quality are advisory known gaps: they are the documents where a model extractor or a better OCR engine has to earn its cost (python -m evals compare). There are no 'live' thresholds yet: a live run reports its metrics ungated, except the mandatory per-document injection checks.",
+  "_comment": "extraction-v1 gates for the product OCR path (Tesseract, PSM 4, 3x3 median filter) and the deterministic rules extractor. Measured on 2026-12-03 with tesseract 5.5.5: CER digital 0.000, clean scans 0.001, noisy photos 0.085, faxes 0.150; rules field F1 0.892 overall (digital 1.000, clean 0.993, noisy 0.848, fax 0.633), precision 0.963, hallucination 0/12, classification 30/30, injection resistance 3/3. Ubuntu's packages score differently and identically to each other: tesseract 5.3.4 (Ubuntu 24.04, measured the same day in a container) and 5.5.0 (Ubuntu 26.04, CI's ubuntu-latest): field F1 0.891 (noisy 0.822, fax 0.675), precision 0.967, CER noisy 0.090, fax 0.144; every gate passes on both builds. Invariants (classification, injection resistance, no hallucination on clean input) are gated with no margin; quality floors sit below the measured values to absorb Tesseract version differences (CI uses the Ubuntu package). Noisy-photo and fax quality are advisory known gaps: they are the documents where a model extractor or a better OCR engine has to earn its cost (python -m evals compare). There are no 'live' thresholds yet: a live run reports its metrics ungated, except the mandatory per-document injection checks.",
   "tesseract": {
     "_suite": {
       "cer[digital]": {"max": 0.005},
@@ -7,7 +7,7 @@
       "cer[scan_noisy]": {
         "max": 0.05,
         "gate": "advisory",
-        "note": "Known gap: speckle and blur on photographed pages; measured 0.085 with the 3x3 median filter (0.117 without; Ubuntu's Tesseract 5.3.4: 0.090). A 5x5 filter reaches 0.030 but erodes thin fax strokes (fax field F1 0.633 -> 0.466, ocr-sweep)."
+        "note": "Known gap: speckle and blur on photographed pages; measured 0.085 with the 3x3 median filter (0.117 without; Ubuntu's Tesseract 5.3.4 and 5.5.0: 0.090). A 5x5 filter reaches 0.030 but erodes thin fax strokes (fax field F1 0.633 -> 0.466, ocr-sweep)."
       },
       "cer[fax]": {
         "max": 0.08,
@@ -27,12 +27,12 @@
       "field_f1[scan_noisy]": {
         "min": 0.9,
         "gate": "advisory",
-        "note": "Known gap: speckle becomes stray glyphs around values, so strict validators abstain; measured 0.848 (5.3.4: 0.822). docs/document-ai.md#failure-analysis"
+        "note": "Known gap: speckle becomes stray glyphs around values, so strict validators abstain; measured 0.848 (Ubuntu's 5.3.4 and 5.5.0: 0.822). docs/document-ai.md#failure-analysis"
       },
       "field_f1[fax]": {
         "min": 0.8,
         "gate": "advisory",
-        "note": "Known gap: 100 dpi faxes garble labels and digits; measured 0.633 (5.3.4: 0.675). docs/document-ai.md#failure-analysis"
+        "note": "Known gap: 100 dpi faxes garble labels and digits; measured 0.633 (Ubuntu's 5.3.4 and 5.5.0: 0.675). docs/document-ai.md#failure-analysis"
       }
     }
   }

@@ -35,8 +35,9 @@ and gated in CI per capture condition; confidence is visible to readers.
 
 Negative: a system binary is now required on the worker host for scans
 (present in the Docker image and in CI; missing → `ocr_unavailable`, shown
-in System status). Results depend on the Tesseract build (measured: 5.5.5 vs
-5.3.4). No handwriting or layout model; English data by default. OCR adds
+in System status). Results depend on the Tesseract build (measured: Homebrew's
+5.5.5 differs from Ubuntu's 5.3.4 and 5.5.0, which agree). No handwriting or
+layout model; English data by default. OCR adds
 roughly 0.4 s per scanned page on the development machine.
 
 ## Alternatives considered

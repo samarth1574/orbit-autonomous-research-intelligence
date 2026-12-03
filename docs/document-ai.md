@@ -141,10 +141,14 @@ Rules extractor over OCR text, Tesseract with `--psm 4` and a 3×3 median
 filter. Reference run: Tesseract 5.5.5 (Homebrew, macOS, Apple silicon),
 2026-12-03, baseline
 [`extraction-v1-tesseract.json`](../evals/baselines/extraction-v1-tesseract.json).
-CI runs Ubuntu 24.04's Tesseract 5.3.4; measured the same day on that exact
-package (in a container, through the same code path):
+Ubuntu's packaged Tesseract scores differently from Homebrew's. Ubuntu 24.04's
+5.3.4 (measured the same day in a container, through the same code path) and
+CI's `ubuntu-latest` (Ubuntu 26.04, Tesseract 5.5.0 with Leptonica 1.86.0,
+CI run 47165942047) produce identical counts on all 14 gated metrics, so the
+gap is between the Homebrew and Ubuntu builds (Homebrew's links Leptonica
+1.87.0), not between version numbers:
 
-| Condition | CER 5.5.5 | CER 5.3.4 | Field F1 5.5.5 | Field F1 5.3.4 | Straight-through (5.5.5) |
+| Condition | CER Homebrew 5.5.5 | CER Ubuntu (5.3.4 / 5.5.0) | Field F1 Homebrew 5.5.5 | Field F1 Ubuntu | Straight-through (Homebrew) |
 |---|---|---|---|---|---|
 | Digital PDF | 0.000 | 0.000 | 1.000 (102/102) | 1.000 | 6/6 |
 | Clean scan | 0.001 | 0.001 | 0.993 (148/149) | 0.993 | 8/9 |
@@ -339,7 +343,7 @@ they run and fail instead.
 - **No live model numbers yet** (no API key during development). The harness,
   scoring, cost method and SKIPPED behaviour are tested with scripted
   providers; the first live run will fill the table.
-- **OCR quality depends on the Tesseract build** (5.5.5 vs 5.3.4 above:
+- **OCR quality depends on the Tesseract build** (Homebrew 5.5.5 vs Ubuntu above:
   noisy-photo F1 0.848 vs 0.822, fax 0.633 vs 0.675). Thresholds leave room
   for that; baselines record the version they were made with.
 - **English only by default** (`OCR_LANGUAGES=eng`); other languages need

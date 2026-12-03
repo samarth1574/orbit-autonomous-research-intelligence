@@ -132,7 +132,8 @@ settings sweep and failure analysis in [docs/document-ai.md](docs/document-ai.md
 | **All** | 0.056 | **0.892** (P 0.963, R 0.831) | 14/30 |
 
 0/12 hallucinated values for absent fields, 30/30 documents classified, 3/3
-printed prompt injections ignored; CI's Ubuntu Tesseract 5.3.4 scores 0.891.
+printed prompt injections ignored; Ubuntu's Tesseract packages (5.5.0 in CI,
+5.3.4 on 24.04) score 0.891.
 `python -m evals compare` runs the same documents through models × prompt
 versions and tabulates accuracy, p50/p95 latency, tokens and estimated
 $ / 1k documents; **no live model numbers yet** (no API key — those rows
@@ -238,7 +239,7 @@ full history and the repository secrets scan on every push.
 |---|---|
 | Research graph, budgets, verification, conflicts, provenance, guardrails | Tested (deterministic and scripted-model tests on PostgreSQL) |
 | Hybrid retrieval and its evaluation | Measured with local models; deterministic profile gated in CI |
-| OCR and field extraction (`extraction-v1`) | Measured on Tesseract 5.5.5 and 5.3.4; gated in CI with Ubuntu's Tesseract |
+| OCR and field extraction (`extraction-v1`) | Measured on Tesseract 5.5.5 (Homebrew), 5.3.4 and 5.5.0 (Ubuntu); gated in CI with Ubuntu's Tesseract |
 | Workspace isolation, IDOR, SSRF, uploads, injection, redaction | Tested (unit, PostgreSQL, evaluation suite, Playwright) |
 | Persistence, API restart, worker crash and resume, database outage | Tested |
 | Browser journey, negative paths, responsive layouts | Playwright, locally and in CI |
