@@ -12,12 +12,14 @@ from app.extraction.fields import (
     FIELDS,
     DocumentType,
     FieldKind,
+    is_valid_npi,
     normalize_value,
     values_match,
 )
 from app.extraction.llm import PROMPT_VERSIONS, build_prompt, extract_with_llm
 from app.extraction.schemas import ExtractedDocument, ExtractedFields
 from app.extraction.scoring import error_rates, score_document
+from app.extraction.validation import drop_invalid
 from app.providers.base import ProviderUnavailableError, Usage
 from app.providers.pricing import BUILTIN_PRICES, estimate_cost, load_prices
 from app.providers.scripted import ScriptedLLMProvider, ScriptedResponse
@@ -130,6 +132,29 @@ def test_rules_abstain_instead_of_guessing() -> None:
     assert rules.extract("nothing recognisable here").document_type is None
 
 
+def test_npi_check_digits_catch_any_single_misread_digit() -> None:
+    assert is_valid_npi("1234567893")  # the worked example in CMS's NPI check-digit note
+    assert not is_valid_npi("1234567890")
+    assert not is_valid_npi("123456789")
+    valid = "1547610349"
+    assert is_valid_npi(valid)
+    for position in range(10):
+        for digit in "0123456789":
+            if digit != valid[position]:
+                assert not is_valid_npi(valid[:position] + digit + valid[position + 1 :])
+
+
+def test_rules_refuse_an_npi_whose_check_digit_fails() -> None:
+    """One misread digit (as on the fax in the failure analysis) gives a gap, not a wrong NPI."""
+    expected = rules.extract(REFERRAL).fields
+    misread = rules.extract(REFERRAL.replace("1492989490", "1892989490")).fields
+    assert expected.referring_npi == "1492989490"
+    assert misread.referring_npi is None
+    assert misread.model_dump(exclude={"referring_npi"}) == expected.model_dump(
+        exclude={"referring_npi"}
+    )
+
+
 def test_labels_inside_sentences_are_not_fields() -> None:
     text = "Prior authorization request\nCPT code: 72148\nThe patient's DOB was not recorded."
     fields = rules.extract_fields(text, DocumentType.PRIOR_AUTHORIZATION)
@@ -232,6 +257,21 @@ async def test_the_llm_extractor_prices_calls_and_scores_failures_as_empty() -> 
     assert failed.error == "ProviderUnavailableError"
     assert failed.document == ExtractedDocument()
     assert failed.cost_usd is None
+
+
+async def test_model_values_that_fail_a_domain_check_are_dropped_and_reported() -> None:
+    reply = ExtractedDocument(
+        document_type=DocumentType.PRIOR_AUTHORIZATION,
+        fields=ExtractedFields(ordering_npi="1847-610-349", member_id="NWH907430369"),
+    )
+    provider = ScriptedLLMProvider([ScriptedResponse(reply, usage=Usage(10, 5))])
+    run = await llm_extractor(provider, "claude-haiku-5-5", prompt_version="extract-v2")("text")
+    assert run.rejected == ("ordering_npi",)
+    assert run.document.fields.ordering_npi is None
+    assert run.document.fields.member_id == "NWH907430369"  # no check exists: kept as returned
+    valid = reply.model_copy(update={"fields": ExtractedFields(ordering_npi="1547610349")})
+    assert drop_invalid(valid) == (valid, ())
+    assert drop_invalid(ExtractedDocument()) == (ExtractedDocument(), ())
 
 
 # --- pricing and call accounting ---------------------------------------------------------

@@ -21,8 +21,9 @@ from app.evaluation import experiments
 from app.evaluation import extraction_suite as X
 from app.evaluation import framework as F
 from app.evaluation.cli import main
-from app.extraction.fields import FIELDS, DocumentType, FieldKind, normalize_value
+from app.extraction.fields import FIELDS, DocumentType, FieldKind, is_valid_npi, normalize_value
 from app.extraction.schemas import ExtractedDocument, ExtractedFields
+from app.extraction.scoring import score_document
 from app.rag.detect import ALLOWED_MEDIA_TYPES, detect_media_type
 from app.rag.ocr import OcrOptions, TesseractOcr
 from evals import extraction_corpus
@@ -86,6 +87,8 @@ def test_gold_npis_carry_a_valid_check_digit_like_real_ones() -> None:
     assert len(npis) == 20
     for npi in npis:
         assert npi[-1] == extraction_corpus.npi_check_digit(npi[:9]), npi
+        # The extractor's own check (independent code) agrees with the generator.
+        assert is_valid_npi(npi), npi
 
 
 def test_every_hard_case_family_is_present() -> None:
@@ -268,6 +271,49 @@ async def test_live_compare_without_a_key_is_skipped_per_model(
     claude = rows["anthropic:claude-haiku-5-5 · extract-v2"]
     assert claude["reason"] == "no API key (ANTHROPIC_API_KEY is not set)"
     assert all(row["status"] == "SKIPPED" for row in rows.values())
+
+
+# --- review routing ---------------------------------------------------------------------
+
+
+def _routed(
+    case: X.Case, ocr: dict[str, Any] | None, wrong: tuple[str, ...] = (), parsed: bool = True
+) -> X.ScoredCase:
+    """`case` extracted perfectly except for the `wrong` fields, with the given OCR summary."""
+    prepared = X.PreparedCase(case, "text" if parsed else None, None, 0.0, ocr)
+    if not parsed:
+        return X.ScoredCase(prepared, None, None)
+    values = {name: ("WRONG000" if name in wrong else value) for name, value in case.fields.items()}
+    document = ExtractedDocument(
+        document_type=case.document_type, fields=ExtractedFields.model_validate(values)
+    )
+    return X.ScoredCase(prepared, None, score_document(case.document_type, case.fields, document))
+
+
+def _ocr(*confidences: float) -> dict[str, Any]:
+    return {
+        "pages": list(range(1, len(confidences) + 1)),
+        "page_confidence": {str(i): c for i, c in enumerate(confidences, start=1)},
+    }
+
+
+def test_review_routing_counts_the_errors_a_confidence_gate_lets_through() -> None:
+    card = next(c for c in X.load_cases() if c.document_type is DocumentType.INSURANCE_CARD)
+    rows = [
+        _routed(card, None, wrong=("member_id",)),  # text layer: always accepted
+        _routed(card, _ocr(0.97, 0.85), wrong=("member_id", "group_number")),  # worst page 0.85
+        _routed(card, {"pages": [1], "page_confidence": {}}, wrong=("plan_name",)),  # no words
+        _routed(card, None, parsed=False),  # parse failure: always reviewed
+    ]
+    assert X.document_confidence(rows[1].prepared) == 0.85
+    assert X.document_confidence(rows[2].prepared) == 0.0
+    assert X.document_confidence(rows[0].prepared) is None
+    got = {m.name: (m.numerator, m.denominator) for m in X.routing_metrics("rules", rows)}
+    for threshold, accepted, escaped in ((0.6, 2, 3), (0.8, 2, 3), (0.9, 1, 1), (0.95, 1, 1)):
+        label = f"conf>={threshold:.2f}"
+        assert got[f"auto_accept_rate[{label}]"] == (accepted, 4), label
+        assert got[f"escaped_errors[{label}]"] == (escaped, 4), label
+    assert all(m.threshold is None for m in X.routing_metrics("rules", rows))  # never gated
 
 
 def test_limited_runs_sample_every_condition() -> None:

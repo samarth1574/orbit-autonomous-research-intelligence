@@ -345,6 +345,8 @@ Acceptance criteria:
 - [x] `extraction-v1` passes its thresholds in CI with Ubuntu's Tesseract, and BLOCKED (exit 2) when Tesseract is missing (measured on Homebrew's 5.5.5, Ubuntu 24.04's 5.3.4 and CI's Ubuntu 26.04 5.5.0)
 - [x] OCR defaults chosen by a measured sweep, not by guesswork (`python -m evals ocr-sweep`)
 - [x] Model rows report SKIPPED without `--live` or a key, never PASS; cost is never guessed for an unpriced model (`tests/test_extraction_eval.py`, `tests/test_extraction.py`)
+- [x] A failure found by the analysis is fixed and re-measured: NPI check digits refuse a misread NPI for the rules and for model output (precision 0.963 → 0.967; `tests/test_extraction.py`)
+- [x] Review routing is measured per extractor (auto-accept rate and escaped wrong values at fixed OCR-confidence thresholds), reported as informational and not deployed, because its threshold is read off the evaluation corpus ([docs/document-ai.md](docs/document-ai.md#review-routing))
 - [ ] Live model comparison numbers (blocked: no API key)
 
 ---
@@ -369,3 +371,10 @@ Do this only after Phase 12's security audit and Phase 13's final audit.
    ```
 
 8. Add topics and a social preview image; pin the repository on the profile.
+
+Status (2026-12-03): the repository is public. Before the switch: no open
+high findings (Phase 13 audit), the working tree and the full history scanned
+clean (no credential was ever committed, so nothing to rotate), and CI green
+on `main`. Secret scanning and push protection are on (GitHub's default for
+public repositories) and topics are set. Still open: Dependabot alerts, a
+social preview image and pinning, which are the owner's account settings.

@@ -47,8 +47,14 @@ under "Unverified behaviour".
 - **The Document AI corpus is synthetic** (30 generated documents in one
   font, `extraction-v1`). It measures the OCR and extraction pipeline and
   catches regressions; absolute numbers on real scans will differ. Noisy
-  photos (field F1 0.848) and 100 dpi faxes (0.633) are documented, advisory
+  photos (field F1 0.848) and 100 dpi faxes (0.641) are documented, advisory
   known gaps ([document-ai.md](document-ai.md#failure-analysis)).
+- **Review routing is measured, not deployed.** On the corpus a 0.9
+  OCR-confidence gate lets no wrong value through unreviewed, but that cut was
+  read off the evaluation documents themselves; the product keeps its 0.6
+  low-confidence page flag and does not route documents to review until a
+  threshold is calibrated on real, labelled scans
+  ([document-ai.md](document-ai.md#review-routing)).
 - **No live model extraction numbers yet.** The model × prompt comparison
   (`python -m evals compare --live`) is implemented and tested with scripted
   providers; without an API key every model row is SKIPPED.

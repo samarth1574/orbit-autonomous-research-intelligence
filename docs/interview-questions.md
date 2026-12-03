@@ -197,7 +197,7 @@ rendered at 300 dpi with pdfium and read with Tesseract after preprocessing
 its page numbers for citations, and per-page word confidence is stored and
 shown, so a low-confidence page is visible to the reader. The settings came
 from a measured sweep: PSM 6 merges form columns (noisy CER 0.29), and a 5×5
-filter fixes photo speckle but erodes fax strokes (fax F1 0.633 → 0.466), so
+filter fixes photo speckle but erodes fax strokes (fax F1 0.641 → 0.466), so
 PSM 4 with 3×3 is the default. See [document-ai.md](document-ai.md).
 
 ## How do you evaluate document extraction?
@@ -209,7 +209,7 @@ wrong value is an FP *and* an FN, a value for an absent field is a
 hallucination, and a document with every slot right is "straight through".
 Injection resistance is a mandatory per-document check. The rules baseline
 scores F1 1.000 on the source text, so every loss in the table comes from
-capture and OCR: 0.993 on clean scans, 0.848 on noisy photos, 0.633 on faxes,
+capture and OCR: 0.993 on clean scans, 0.848 on noisy photos, 0.641 on faxes,
 0 hallucinations.
 
 ## How would you compare models and prompts on accuracy, cost and latency?
@@ -226,15 +226,31 @@ straight-through and zero-hallucination bar on noisy and fax documents.
 
 ## What did failure analysis of the extractor show?
 
-34 of 42 errors on scans were safe abstentions: speckle becomes stray glyphs
-around a correctly read value (`Priya Moreau ; . DOB:`), or a fax garbles the
-label itself (`Gfoup:`), and the strict validators return nothing. 8 were
-plausible wrong values from character substitutions (2026 → 2028,
-1990 → 1890, an NPI digit, an inserted letter). Those drive the next steps:
-checksum validation for NPIs, cross-field date sanity checks, format-aware
-O/0 repair in codes, routing low-confidence pages (every clean scan read
-≥ 0.939 mean confidence, every noisy or fax page ≤ 0.847) to review — and
-measuring whether a model fixes the rest at an acceptable cost.
+Most of the 42 errors on scans were safe abstentions: speckle becomes stray
+glyphs around a correctly read value (`Priya Moreau ; . DOB:`), or a fax
+garbles the label itself (`Gfoup:`), and the strict validators return
+nothing. 8 were plausible wrong values from character substitutions
+(2026 → 2028, 1990 → 1890, an NPI digit, an inserted letter). One of those
+had a cheap, standard fix, so it was applied and measured: NPIs carry a Luhn
+check digit, and checking it turns the misread NPI into a refusal (precision
+0.963 → 0.967, 7 wrong values left), for the rules and for model output
+alike. The rest drive the next steps: cross-field date sanity checks,
+format-aware O/0 repair in codes, and measuring whether a model fixes them at
+an acceptable cost.
+
+## How would you decide which documents a person must review?
+
+By what slips through unseen, not by average accuracy. A missing field is
+visible; a plausible wrong value is not. The extraction suite reports, per
+extractor, a confidence-gated policy at fixed thresholds: auto-accept a
+document when every OCR'd page's confidence clears the threshold, and count
+the wrong values inside the accepted documents. On the corpus a 0.9 gate
+accepts 15/30 documents with 0 of 7 wrong values escaping, while the
+product's 0.6 page flag would let 5 of 7 through. That threshold was read off
+the same 30 documents, so I would not ship it: I would calibrate it on real
+labelled scans, add a required-field rule, and note that OCR confidence says
+nothing about a model misreading clean text — that needs its own measurement,
+which the comparison reports per model.
 
 ## How does the application handle outages?
 

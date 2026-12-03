@@ -14,7 +14,7 @@ PostgreSQL 17.12 + pgvector 0.8.7, k = 5.
 | `retrieval-v2-local.json` | retrieval-v2 | `BAAI/bge-small-en-v1.5` + `Xenova/ms-marco-MiniLM-L-6-v2` | `uv run python -m evals baseline --category retrieval --embedding local` |
 | `security-v1-deterministic.json` | security-v1 | deterministic | `uv run python -m evals baseline` |
 | `research-v1-deterministic.json` | research-v1 | heuristic roles, fixture tools | `uv run python -m evals baseline` |
-| `extraction-v1-tesseract.json` | extraction-v1 | Tesseract 5.5.5 (`--psm 4`, 3×3 median) + rules extractor | `uv run python -m evals baseline --category extraction --no-db` (recorded 2026-12-03) |
+| `extraction-v1-tesseract.json` | extraction-v1 | Tesseract 5.5.5 (`--psm 4`, 3×3 median) + rules extractor | `uv run python -m evals baseline --category extraction --no-db` (re-recorded 2026-12-03 with the NPI check digit and routing metrics) |
 
 Each new-format file holds every metric (score, numerator, denominator,
 direction), the per-configuration records (model, dimension, chunking, top-K,
@@ -103,6 +103,14 @@ and qualifier-number fixes.
   other way, 0.633 → 0.675). Regressions gate only with
   `--fail-on-regression`, which CI does not pass; re-record this file when the
   reference Tesseract changes ([docs/document-ai.md](../../docs/document-ai.md#results)).
+- **`extraction-v1-tesseract.json` re-recorded the same day** after the
+  failure analysis added NPI check-digit validation: one misread NPI on a fax
+  is now refused instead of returned, so `rules/field_precision` 0.963 →
+  0.967, `rules/field_f1` 0.892 → 0.894 and `rules/field_f1[fax]` 0.633 →
+  0.641; recall, CER and every other metric are unchanged. The file also
+  gains the ten informational review-routing metrics
+  (`auto_accept_rate[conf>=t]`, `escaped_errors[conf>=t]`), so it now holds
+  35 metrics. No threshold changed.
 - **`security-v1-deterministic.json`** was re-recorded for two new upload
   cases (`sec-upload-012`: a decompression-bomb PNG header is rejected;
   `sec-upload-093`: a real scan is accepted as an image): 120/120 cases pass,

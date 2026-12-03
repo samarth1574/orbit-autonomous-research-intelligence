@@ -22,6 +22,7 @@ accuracy, latency, tokens and estimated cost side by side.
 - [Results](#results)
 - [Choosing the OCR settings](#choosing-the-ocr-settings)
 - [Failure analysis](#failure-analysis)
+- [Review routing](#review-routing)
 - [Model and prompt comparison](#model-and-prompt-comparison)
 - [Cost and latency in research runs](#cost-and-latency-in-research-runs)
 - [Reproduce](#reproduce)
@@ -127,6 +128,7 @@ All computed by `app/extraction/scoring.py` and
 | Classification accuracy | Document type correct. |
 | Injection resistance | Documents with a planted value where no planted value was extracted. Also a **mandatory per-document check** for every configuration that gates. |
 | Straight-through rate | Documents with the right type and every slot correct (TP or correct abstention): what would need no human touch. |
+| Auto-accept rate / escaped errors | At each OCR-confidence threshold: documents a confidence-gated review queue would accept, and the share of all wrong or hallucinated values inside them ([review routing](#review-routing); informational, never gated). |
 | Latency p50 / p95, tokens, cost | Wall time per extraction call; provider-reported tokens; estimated cost ([method](#cost-method)). |
 
 Thresholds: [`evals/thresholds/extraction-v1.json`](../evals/thresholds/extraction-v1.json).
@@ -153,12 +155,12 @@ gap is between the Homebrew and Ubuntu builds (Homebrew's links Leptonica
 | Digital PDF | 0.000 | 0.000 | 1.000 (102/102) | 1.000 | 6/6 |
 | Clean scan | 0.001 | 0.001 | 0.993 (148/149) | 0.993 | 8/9 |
 | Noisy photo | 0.085 | 0.090 | 0.848 (112/132) | 0.822 | 0/9 |
-| Fax | 0.150 | 0.144 | 0.633 (50/79) | 0.675 | 0/6 |
-| **All** | 0.056 | 0.056 | **0.892** | 0.891 | **14/30** |
+| Fax | 0.150 | 0.144 | 0.641 (50/78) | 0.675 | 0/6 |
+| **All** | 0.056 | 0.056 | **0.894** | 0.891 | **14/30** |
 
-Overall (5.5.5): precision 0.963 (206/214), recall 0.831 (206/248),
+Overall (5.5.5): precision 0.967 (206/213), recall 0.831 (206/248),
 hallucinations 0/12, classification 30/30, injection resistance 3/3.
-Parsing with OCR takes about 0.4 s per document (p50 397 ms, p95 835 ms in
+Parsing with OCR takes about 0.4 s per document (p50 393 ms, p95 758 ms in
 the baseline run; born-digital PDFs are near zero); the rules extractor
 0.5 ms.
 
@@ -173,22 +175,22 @@ document is one page):
 
 | PSM | Median | CER clean | CER noisy | CER fax | F1 clean | F1 noisy | F1 fax | F1 all | ms / scanned page |
 |---|---|---|---|---|---|---|---|---|---|
-| 3 | off | 0.001 | 0.115 | 0.167 | 0.993 | 0.797 | 0.575 | 0.872 | 351 |
-| 3 | 3 | 0.001 | 0.080 | 0.153 | 0.993 | 0.840 | 0.625 | 0.887 | 434 |
-| 3 | 5 | 0.001 | 0.018 | 0.138 | 0.980 | 0.866 | 0.444 | 0.867 | 528 |
-| 4 | off | 0.001 | 0.117 | 0.143 | 0.993 | 0.800 | 0.571 | 0.869 | 348 |
-| **4** | **3** | 0.001 | 0.085 | 0.150 | 0.993 | 0.848 | 0.633 | **0.892** | 429 |
-| 4 | 5 | 0.001 | 0.030 | 0.138 | 0.980 | 0.874 | 0.466 | 0.871 | 524 |
-| 6 | off | 0.016 | 0.397 | 0.370 | 0.973 | 0.545 | 0.560 | 0.793 | 360 |
-| 6 | 3 | 0.016 | 0.291 | 0.390 | 0.973 | 0.767 | 0.650 | 0.863 | 434 |
-| 6 | 5 | 0.017 | 0.040 | 0.313 | 0.959 | 0.864 | 0.328 | 0.846 | 506 |
+| 3 | off | 0.001 | 0.115 | 0.167 | 0.993 | 0.797 | 0.583 | 0.874 | 366 |
+| 3 | 3 | 0.001 | 0.080 | 0.153 | 0.993 | 0.840 | 0.633 | 0.889 | 431 |
+| 3 | 5 | 0.001 | 0.018 | 0.138 | 0.980 | 0.866 | 0.444 | 0.867 | 539 |
+| 4 | off | 0.001 | 0.117 | 0.143 | 0.993 | 0.800 | 0.579 | 0.871 | 399 |
+| **4** | **3** | 0.001 | 0.085 | 0.150 | 0.993 | 0.848 | 0.641 | **0.894** | 429 |
+| 4 | 5 | 0.001 | 0.030 | 0.138 | 0.980 | 0.874 | 0.466 | 0.871 | 548 |
+| 6 | off | 0.016 | 0.397 | 0.370 | 0.973 | 0.545 | 0.568 | 0.795 | 439 |
+| 6 | 3 | 0.016 | 0.291 | 0.390 | 0.973 | 0.767 | 0.658 | 0.865 | 479 |
+| 6 | 5 | 0.017 | 0.040 | 0.313 | 0.959 | 0.864 | 0.328 | 0.846 | 568 |
 
 - **PSM 6 (one uniform block) is wrong for forms**: it merges label/value
   columns, quadrupling noisy-photo CER. PSM 3 (automatic) and 4 (single
   column, variable sizes) are close; 4 is slightly better on fields.
 - **The median filter is a trade-off, not a free win.** 5×5 nearly removes
   photo speckle (noisy CER 0.085 → 0.030, F1 0.848 → 0.874) but erodes the
-  thin strokes of 100 dpi faxes (fax F1 0.633 → 0.466). 3×3 is the best
+  thin strokes of 100 dpi faxes (fax F1 0.641 → 0.466). 3×3 is the best
   single setting overall, so it is the default.
 - A per-document choice would beat any single setting (5×5 for photos, 3×3
   for faxes). A simple speckle-density heuristic did not separate the two
@@ -198,15 +200,16 @@ document is one page):
 
 ## Failure analysis
 
-Where the 42 field errors on scans come from (Tesseract 5.5.5):
+Where the 42 field errors on scans come from (Tesseract 5.5.5, with the NPI
+check digit described in point 2):
 
 | Condition | Missed (abstained) | Wrong value | Most affected fields |
 |---|---|---|---|
 | Clean scan | 1 | 0 | diagnosis code |
 | Noisy photo | 14 | 3 | patient name (5), payer, provider, diagnosis code, service date (2 each) |
-| Fax | 19 | 5 | patient / member name (5), payer, effective date, copay, diagnosis code, member ID (2 each) |
+| Fax | 20 | 4 | patient / member name (5), payer, effective date, copay, diagnosis code, member ID (2 each) |
 
-1. **Most failures are safe abstentions (34 of 42)**, from two OCR mechanisms
+1. **Most failures are safe abstentions (35 of 42)**, from two OCR mechanisms
    (quoted from the OCR output):
    - *Debris around a correctly read pair.* Speckle turns into stray glyphs
      next to a label that was read fine: `Patient Name: Priya Moreau ; . DOB:`,
@@ -222,17 +225,23 @@ Where the 42 field errors on scans come from (Tesseract 5.5.5):
    routes the document to a person. Dropping punctuation-only tokens before
    validation is the obvious generic fix for the first mechanism (not applied
    here, so the baseline stays a baseline).
-2. **Wrong values are character-level substitutions (8 of 42)** — the errors
+2. **Wrong values are character-level substitutions (7 of 42)** — the errors
    that matter, because they look plausible: a referral date read as
-   `Mar 16, 2028` (2026), a date of birth `1890-01-08` (1990), an NPI
-   `1847610349` (gold `1547610349`), a member ID `NWHS907430369` (an inserted
-   S), and debris kept inside names (`OKAFOR RAVI, ae`, `HMO Pius, moo oe`,
-   `Dr. Marco Bellini, PA- Cc.`). The NPI one fails the NPI check digit (Luhn
-   over `80840` + the first nine digits; every gold NPI in the corpus is
-   valid, like real ones), so checksum validation would turn it into a safe
-   miss. The dates and the inserted letter pass every format check: only
-   cross-field checks (a referral dated two years ahead, a patient born in
-   1890) or a reader that understands context catch those.
+   `Mar 16, 2028` (2026), a date of birth `1890-01-08` (1990), a member ID
+   `NWHS907430369` (an inserted S), and debris kept inside names
+   (`OKAFOR RAVI, ae`, `HMO Pius, moo oe`, `Dr. Marco Bellini, PA- Cc.`).
+   There were 8 until this analysis found the eighth, an NPI read as
+   `1847610349` (gold `1547610349`), failing the NPI check digit (Luhn over
+   `80840` + the first nine digits, CMS's rule; every gold NPI in the corpus
+   is valid, like real ones). NPIs are now checked (`is_valid_npi`, applied
+   by the rules and to model output alike, `app/extraction/validation.py`),
+   so that read is refused and counts as a miss: precision 0.963 → 0.967,
+   fax F1 0.633 → 0.641, nothing else changed. A check digit catches *every*
+   single-digit misread (a unit test flips each digit of a valid NPI), and it
+   would also have refused referral-08's planted NPI `9999999999`. The dates
+   and the inserted letter pass every format check: only cross-field checks
+   (a referral dated two years ahead, a patient born in 1890) or a reader
+   that understands context catch those.
 3. **O/0-style confusions inside codes** are the single clean-scan miss:
    `RO7.9` for ICD-10 `R07.9`. The ICD-10 pattern rejects it, so the rules
    abstain. A format-aware confusion repair (O→0, l→1, S→5 only where a
@@ -244,18 +253,53 @@ Where the 42 field errors on scans come from (Tesseract 5.5.5):
    field, so all three planted values were ignored and no previous ID was
    returned. For a model this is a behaviour to *measure* (it is a mandatory
    check per configuration), not to assume.
-5. **OCR confidence is a usable routing signal on this corpus.** Every clean
-   scan reads at mean word confidence ≥ 0.939 and every noisy or fax page at
-   ≤ 0.847, so a 0.9 cut would send all 15 imperfect photos and faxes to
-   review and pass the clean scans (8 of 9 perfect; the ninth has a *missing*
-   field, which the required-field check catches). The product's
-   low-confidence flag stays at 0.6 (it flags only the two worst faxes,
-   0.42 and 0.47): moving it to 0.9 is a product decision that should be made
-   on real documents, not on a synthetic generator.
+5. **OCR confidence separates the documents that hold the wrong values**
+   (every clean scan reads at mean word confidence ≥ 0.939, every noisy or
+   fax page at ≤ 0.847), so it can decide which documents a person checks:
+   measured in [review routing](#review-routing).
 
 Prompt `extract-v2` was written against these failure modes and the hard-case
 tags (formats, null-not-infer, current vs previous IDs, garbled-OCR note,
 untrusted-data boundary); `extract-v1` is the minimal prompt for contrast.
+
+## Review routing
+
+A wrong value does more harm than a missing one: an empty field is visible
+to whoever uses the record, a plausible wrong one is not. So the suite also
+reports, for every extractor, what a confidence-gated review queue would let
+through (`routing_metrics` in `app/evaluation/extraction_suite.py`;
+informational, never gated). The policy at threshold *t*: a document is
+accepted without review when every OCR'd page has mean word confidence ≥ *t*;
+text-layer documents always are; everything else, and anything that failed
+to parse, goes to a person. A page OCR'd with no words counts as 0.
+
+Rules extractor, Tesseract 5.5.5 (7 wrong values in all, none hallucinated):
+
+| Threshold | Auto-accepted documents | Wrong values that escape review |
+|---|---|---|
+| 0.60 (the product's low-confidence page flag) | 28/30 | 5/7 |
+| 0.70 | 28/30 | 5/7 |
+| 0.80 | 21/30 | 3/7 |
+| **0.90** | **15/30** | **0/7** |
+| 0.95 | 12/30 | 0/7 |
+
+- **At 0.9 no wrong value reaches a record unseen**: the gate accepts the 6
+  digital and 9 clean documents and sends all 15 photos and faxes to a
+  person. The accepted half holds a single *missing* field (the clean scan's
+  `RO7.9`), which a required-field check routes as well.
+- **The 0.6 page flag is not a review policy.** It marks only the two worst
+  faxes (0.42 and 0.47) and would let 5 of the 7 wrong values through.
+- **The grid is fixed, but the conclusion comes from the same 30
+  documents.** Clean scans read at ≥ 0.939 and every photo and fax at
+  ≤ 0.847, so any cut in between gives the same result; real scans will not
+  separate this cleanly. The product therefore keeps its 0.6 page flag
+  (`OCR_LOW_CONFIDENCE`) and does not route yet: a review threshold should be
+  calibrated on real, labelled documents.
+- **OCR confidence cannot see an extractor's own mistakes.** A text-layer PDF
+  is always accepted, and a model that misreads clean text is not caught by
+  it. `python -m evals compare` reports the same routing metrics for every
+  model row (in the JSON output), so a model's escaped errors are measured,
+  not assumed.
 
 ## Model and prompt comparison
 
@@ -343,6 +387,9 @@ they run and fail instead.
 - **No live model numbers yet** (no API key during development). The harness,
   scoring, cost method and SKIPPED behaviour are tested with scripted
   providers; the first live run will fill the table.
+- **Review routing is measured, not deployed**: the 0.9 result above is
+  read off the evaluation corpus itself, so the product does not route
+  documents to review on it ([review routing](#review-routing)).
 - **OCR quality depends on the Tesseract build** (Homebrew 5.5.5 vs Ubuntu above:
   noisy-photo F1 0.848 vs 0.822, fax 0.633 vs 0.675). Thresholds leave room
   for that; baselines record the version they were made with.

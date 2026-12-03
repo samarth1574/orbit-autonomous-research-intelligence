@@ -32,7 +32,7 @@ blocked on an API key. See [docs/document-ai.md](docs/document-ai.md).
 
 | Item | Value |
 |---|---|
-| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private; see the "making the repository public" appendix in `IMPLEMENTATION_PLAN.md`) |
+| Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (public since 2026-12-03, after the checks in the "making the repository public" appendix of `IMPLEMENTATION_PLAN.md`) |
 | Local path | `~/Desktop/orbit` (fresh clone; the earlier `~/Orbit` checkout no longer exists) |
 | Branch | `main` (milestones pushed to `main`; the local `completion/phase-11-13` branch mirrors it) |
 | Backed up on GitHub | Verified with `scripts/repo-health-check.sh` after every push |
@@ -132,10 +132,13 @@ blocked on an API key. See [docs/document-ai.md](docs/document-ai.md).
   PDF pages with per-page confidence; upload-time image validation
   (decompression bombs rejected before storage, two new security cases);
   the synthetic `extraction-v1` corpus (30 healthcare documents × 4 capture
-  conditions) and gated suite; rules baseline (F1 0.892 overall, 0
+  conditions) and gated suite; rules baseline (F1 0.894 overall, 0
   hallucinations, 3/3 injections resisted) and a structured-output LLM
-  extractor with two prompt versions; `python -m evals compare` (model ×
-  prompt × effort, latency, tokens, cost) and `ocr-sweep`; per-call model
+  extractor with two prompt versions; NPI check-digit validation for rules
+  and model output (found by the failure analysis); review-routing metrics
+  (what a confidence-gated review queue would let through, informational);
+  `python -m evals compare` (model × prompt × effort, latency, tokens, cost)
+  and `ocr-sweep`; per-call model
   latency and cost in research tasks and the UI; Tesseract in the Docker
   image and CI. Measured on Homebrew's Tesseract 5.5.5, Ubuntu 24.04's 5.3.4
   and CI's Ubuntu 26.04 5.5.0 (the two Ubuntu builds score identically).
@@ -166,8 +169,8 @@ the evaluation suites (live SKIPPED: no key), frontend typecheck/lint/tests/
 build, Playwright E2E, and the container build + Compose smoke test (CI).
 
 Phase 14 (2026-12-03, locally; CI on its commit): ruff, ruff format, mypy
-strict (187 files); backend tests with PostgreSQL and
-`ORBIT_REQUIRE_TESSERACT=1` (801 passed; 13 live / opt-in / optional-extra
+strict (188 files); backend tests with PostgreSQL and
+`ORBIT_REQUIRE_TESSERACT=1` (805 passed; 13 live / opt-in / optional-extra
 tests skipped); `python -m evals run --category extraction --no-db` (PASS on
 Tesseract 5.5.5, on Ubuntu 24.04's 5.3.4 and in CI on Ubuntu 26.04's 5.5.0);
 `security-v1` 120/120; frontend

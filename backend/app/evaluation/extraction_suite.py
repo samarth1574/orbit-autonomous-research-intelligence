@@ -18,7 +18,12 @@ Reported metrics (per extractor configuration):
 - per capture condition (`digital`, `scan_clean`, `scan_noisy`, `fax`):
   `field_f1[...]` and `straight_through_rate[...]`;
 - OCR (suite level): `cer` / `wer` (edit distance over whitespace-normalised
-  text) overall and per condition.
+  text) overall and per condition;
+- review routing (informational, never gated): at each OCR-confidence
+  threshold in `REVIEW_THRESHOLDS`, `auto_accept_rate[conf>=t]` (documents a
+  confidence-gated queue would accept without a person) and
+  `escaped_errors[conf>=t]` (the share of wrong or hallucinated values that
+  sit in those documents, unseen). See `routing_metrics`.
 
 Latency and token usage are reported in the configuration records (`configs`),
 not as gated metrics: they depend on the machine and the provider's load.
@@ -152,6 +157,7 @@ class ExtractionRun:
     model: str | None = None
     cost_usd: float | None = 0.0  # None: the model has no known price
     error: str | None = None
+    rejected: tuple[str, ...] = ()  # model values dropped by a domain check
 
 
 Extractor = Callable[[str], Awaitable[ExtractionRun]]
@@ -186,7 +192,14 @@ def llm_extractor(
             )
         # Price the model that was requested: a refusal fallback may answer on another.
         cost = estimate_cost(provider.name, model, result.usage, prices)
-        return ExtractionRun(result.document, result.latency_ms, result.usage, result.model, cost)
+        return ExtractionRun(
+            result.document,
+            result.latency_ms,
+            result.usage,
+            result.model,
+            cost,
+            rejected=result.rejected,
+        )
 
     return extract
 
@@ -307,6 +320,74 @@ def extraction_metrics(config: str, rows: Sequence[ScoredCase]) -> list[M.Metric
                 f"straight_through_rate[{condition}]", c.straight, c.documents, v, config=config
             )
         )
+    return metrics + routing_metrics(config, rows)
+
+
+# Thresholds the routing analysis reports. A fixed grid, not tuned: 0.6 is the
+# product's per-page low-confidence flag (OCR_LOW_CONFIDENCE), the rest are
+# evenly spaced. docs/document-ai.md#review-routing
+REVIEW_THRESHOLDS = (0.6, 0.7, 0.8, 0.9, 0.95)
+
+
+def document_confidence(prepared: PreparedCase) -> float | None:
+    """The lowest OCR page confidence of a document; None if nothing was OCR'd.
+
+    A page that was OCR'd but yielded no words has no confidence; it counts as
+    0.0, so an unreadable scan is never mistaken for a text-layer document.
+    """
+    ocr = prepared.ocr or {}
+    pages = ocr.get("pages") or []
+    if not pages:
+        return None
+    confidences = [float(c) for c in (ocr.get("page_confidence") or {}).values()]
+    return min(confidences) if len(confidences) == len(pages) else 0.0
+
+
+def routing_metrics(config: str, rows: Sequence[ScoredCase]) -> list[M.MetricResult]:
+    """What a confidence-gated review queue would let through unseen.
+
+    Policy at threshold t: a document is accepted without review when every
+    OCR'd page has confidence >= t; text-layer documents always are, and
+    documents that failed to parse always go to a person. Errors are wrong or
+    hallucinated values (false positives). A missed field is not an escaped
+    error: an empty field is visible to whoever uses the record.
+    """
+    v = DATASET_VERSION
+
+    def errors(row: ScoredCase) -> int:
+        return 0 if row.score is None else row.score.false_positives
+
+    total = sum(errors(row) for row in rows)
+    metrics: list[M.MetricResult] = []
+    for threshold in REVIEW_THRESHOLDS:
+        accepted = [
+            row
+            for row in rows
+            if row.score is not None
+            and ((c := document_confidence(row.prepared)) is None or c >= threshold)
+        ]
+        label = f"conf>={threshold:.2f}"
+        metrics.append(
+            M.ratio(
+                f"auto_accept_rate[{label}]",
+                len(accepted),
+                len(rows),
+                v,
+                config=config,
+                description="documents accepted without review at this OCR confidence",
+            )
+        )
+        metrics.append(
+            M.ratio(
+                f"escaped_errors[{label}]",
+                sum(errors(row) for row in accepted),
+                total,
+                v,
+                config=config,
+                direction="lower",
+                description="share of wrong or hallucinated values in auto-accepted documents",
+            )
+        )
     return metrics
 
 
@@ -356,6 +437,7 @@ def config_record(name: str, rows: Sequence[ScoredCase], **extra: Any) -> dict[s
         "config": name,
         "documents": len(rows),
         "errors": sum(1 for run in runs if run.error) + sum(1 for r in rows if r.run is None),
+        "rejected_values": sum(len(run.rejected) for run in runs),
         "latency_ms_p50": round(median(latencies), 1) if latencies else None,
         "latency_ms_p95": _percentile(latencies, 0.95),
         "input_tokens": usage.input_tokens,

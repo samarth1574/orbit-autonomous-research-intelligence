@@ -1,5 +1,7 @@
 # ORBIT — Autonomous Research Intelligence
 
+[![CI](https://github.com/samarth1574/orbit-autonomous-research-intelligence/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samarth1574/orbit-autonomous-research-intelligence/actions/workflows/ci.yml)
+
 ORBIT is an autonomous deep-research platform. It decomposes a complex
 objective, researches it across your documents, academic sources and the web,
 combines semantic and keyword retrieval, tracks where every piece of evidence
@@ -9,7 +11,7 @@ safety guardrails, and produces a reproducible, citation-backed report.
 > **Status: Phases 0–13 complete, plus a Document AI extension** (OCR,
 > field-extraction evaluation, model × prompt comparison with latency and
 > cost). Everything below runs locally without paid API keys and is covered
-> by automated tests — 801 backend tests (including PostgreSQL integration
+> by automated tests — 805 backend tests (including PostgreSQL integration
 > and real Tesseract OCR), 106 frontend tests, 28 Playwright browser tests and
 > five evaluation suites, all in CI, plus container builds and a Compose smoke
 > test in CI. Not yet exercised: live LLM research and live model extraction,
@@ -128,11 +130,16 @@ settings sweep and failure analysis in [docs/document-ai.md](docs/document-ai.md
 | Digital PDF (text layer) | 0.000 | 1.000 | 6/6 |
 | Clean scan, 300 dpi | 0.001 | 0.993 | 8/9 |
 | Noisy phone photo | 0.085 | 0.848 | 0/9 |
-| 100 dpi fax | 0.150 | 0.633 | 0/6 |
-| **All** | 0.056 | **0.892** (P 0.963, R 0.831) | 14/30 |
+| 100 dpi fax | 0.150 | 0.641 | 0/6 |
+| **All** | 0.056 | **0.894** (P 0.967, R 0.831) | 14/30 |
 
 0/12 hallucinated values for absent fields, 30/30 documents classified, 3/3
-printed prompt injections ignored; Ubuntu's Tesseract packages (5.5.0 in CI,
+printed prompt injections ignored, and NPIs verified by their check digit (a
+misread one is refused, not returned). **Review routing**: sending documents
+whose OCR confidence is below 0.9 to a person would auto-accept 15/30 with
+none of the 7 wrong values escaping review; the product's 0.6 page flag
+would let 5 of 7 through (threshold read off this corpus, so measured, not
+deployed); Ubuntu's Tesseract packages (5.5.0 in CI,
 5.3.4 on 24.04) score 0.891.
 `python -m evals compare` runs the same documents through models × prompt
 versions and tabulates accuracy, p50/p95 latency, tokens and estimated
@@ -219,7 +226,7 @@ and the production topology: [docs/deployment.md](docs/deployment.md).
 ## Tests and quality gates
 
 ```bash
-cd backend && uv run ruff check . && uv run mypy && uv run pytest   # 801 passed; live/opt-in skipped
+cd backend && uv run ruff check . && uv run mypy && uv run pytest   # 805 passed; live/opt-in skipped
 cd backend && uv run python -m evals run                            # retrieval, security, research, extraction
 cd backend && uv run python -m evals compare --model anthropic:claude-haiku-5-5   # add --live for real calls
 cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 106 tests

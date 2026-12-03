@@ -9,7 +9,10 @@ escaped inside `<document>` and instructions inside it must be ignored).
 Whether v2 actually beats v1, and at what cost, is what
 `python -m evals compare --live` measures; no live result is assumed here.
 Both use schema-constrained structured output (`ExtractedDocument`), so a
-model can only return the known fields.
+model can only return the known fields, and the answer then passes the same
+domain checks as the rules (`app.extraction.validation`): a value the check
+proves wrong, like an NPI with a bad check digit, is dropped and reported in
+`rejected` rather than trusted.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from dataclasses import dataclass
 from app.agents.llm import escape_untrusted
 from app.extraction.fields import FIELDS
 from app.extraction.schemas import ExtractedDocument
+from app.extraction.validation import drop_invalid
 from app.providers.base import LLMProvider, Message, Usage
 
 PROMPT_VERSIONS = ("extract-v1", "extract-v2")
@@ -35,6 +39,7 @@ class LLMExtraction:
     usage: Usage
     latency_ms: float
     repaired: bool
+    rejected: tuple[str, ...] = ()  # fields dropped by a domain check
 
 
 def _field_guide() -> str:
@@ -90,4 +95,5 @@ async def extract_with_llm(
         max_tokens=MAX_TOKENS,
     )
     latency = (time.perf_counter() - started) * 1000
-    return LLMExtraction(result.value, result.model, result.usage, latency, result.repaired)
+    document, rejected = drop_invalid(result.value)
+    return LLMExtraction(document, result.model, result.usage, latency, result.repaired, rejected)

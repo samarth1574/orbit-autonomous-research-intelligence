@@ -3,8 +3,9 @@
 For each line of text, every known field label is located; a field's value is
 the text between its label and the next label on the same line (or the line
 end). A value is kept only if, once normalised, it matches the field's
-pattern (an NPI must be 10 digits, a date must parse), so the extractor
-abstains instead of guessing. Labels preceded by "previous", "former", "old"
+pattern (an NPI must be 10 digits, a date must parse) and passes the field's
+domain check (an NPI's check digit), so the extractor abstains instead of
+guessing. Labels preceded by "previous", "former", "old"
 or "prior" are ignored, so a superseded member ID is not taken for the
 current one, and the first acceptable value wins.
 
@@ -129,6 +130,8 @@ def _accept(spec: FieldSpec, raw: str) -> str | None:
         if spec.kind is FieldKind.NAME and not re.fullmatch(r"[a-z' \-]{3,80}", normalised):
             continue
         if spec.pattern and not re.fullmatch(spec.pattern, normalised):
+            continue
+        if spec.validator is not None and not spec.validator(normalised):
             continue
         return value
     return None

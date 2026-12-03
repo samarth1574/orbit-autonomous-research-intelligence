@@ -5,11 +5,16 @@ has a kind that decides its normalisation, so "03/14/1968" and "1968-03-14",
 or "OKAFOR, AISHA" and "Aisha Okafor", compare equal while a single wrong
 digit in a member ID does not. Long free text (`TEXT`) matches on token
 overlap instead of exact equality.
+
+Some fields carry a domain check beyond their format: an NPI's last digit is
+a Luhn check digit (CMS), so a single misread digit is detected and the value
+refused instead of returned (docs/document-ai.md#failure-analysis).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -46,6 +51,9 @@ class FieldSpec:
     # A value must match this (after normalisation) to be accepted by the rules.
     pattern: str | None = None
     choices: tuple[str, ...] = ()
+    # A domain check on the normalised value (e.g. a check digit); failing values
+    # are refused by every extractor, as a person checking the form would.
+    validator: Callable[[str], bool] | None = None
 
 
 def _spec(
@@ -55,8 +63,23 @@ def _spec(
     labels: tuple[str, ...],
     pattern: str | None = None,
     choices: tuple[str, ...] = (),
+    validator: Callable[[str], bool] | None = None,
 ) -> FieldSpec:
-    return FieldSpec(name, kind, description, labels, pattern, choices)
+    return FieldSpec(name, kind, description, labels, pattern, choices, validator)
+
+
+def npi_check_digit(base: str) -> str:
+    """Luhn check digit of a 9-digit NPI base, computed over the "80840" prefix (CMS)."""
+    total = 0
+    for index, char in enumerate(reversed("80840" + base)):
+        digit = int(char) * (2 if index % 2 == 0 else 1)
+        total += digit - 9 if digit > 9 else digit
+    return str((10 - total % 10) % 10)
+
+
+def is_valid_npi(value: str) -> bool:
+    """Ten digits whose last is the check digit: one misread digit always fails."""
+    return re.fullmatch(r"\d{10}", value) is not None and value[-1] == npi_check_digit(value[:9])
 
 
 _DATE = r"\d{4}-\d{2}-\d{2}"
@@ -146,6 +169,7 @@ FIELDS: dict[DocumentType, tuple[FieldSpec, ...]] = {
             "the referring provider's 10-digit NPI",
             ("referring npi", "provider npi", "npi"),
             r"\d{10}",
+            validator=is_valid_npi,
         ),
         _spec(
             "specialty",
@@ -194,6 +218,7 @@ FIELDS: dict[DocumentType, tuple[FieldSpec, ...]] = {
             "the ordering provider's 10-digit NPI",
             ("ordering provider npi", "ordering npi", "npi"),
             r"\d{10}",
+            validator=is_valid_npi,
         ),
         _spec(
             "service_date",
