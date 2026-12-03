@@ -43,7 +43,13 @@ FROM ${PYTHON_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="orbit-backend" \
       org.opencontainers.image.description="ORBIT API and worker" \
       org.opencontainers.image.licenses="MIT"
-RUN groupadd --system --gid 10001 orbit \
+# Tesseract (with English data) reads scanned uploads: images and image-only
+# PDF pages. It runs as a subprocess with no shell, a timeout and fixed
+# arguments (app/rag/ocr.py). Set OCR_ENGINE=none to disable OCR.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 10001 orbit \
  && useradd --system --uid 10001 --gid orbit --home-dir /app --no-create-home --shell /usr/sbin/nologin orbit \
  && mkdir -p /data \
  && chown orbit:orbit /data

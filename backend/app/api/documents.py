@@ -6,6 +6,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import CurrentPrincipal
@@ -20,6 +21,7 @@ from app.schemas.documents import (
     DocumentEnvelope,
     DocumentOut,
     DocumentPage,
+    OcrSummary,
     RetrievalHit,
     RetrievalRequest,
     RetrievalResponse,
@@ -49,7 +51,25 @@ def _out(document: Document, source_id: uuid.UUID | None) -> DocumentOut:
         source_id=source_id,
         created_at=document.created_at,
         updated_at=document.updated_at,
+        ocr=_ocr_summary(document),
     )
+
+
+def _ocr_summary(document: Document) -> OcrSummary | None:
+    raw = (document.metadata_ or {}).get("ocr")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return OcrSummary.model_validate(
+            {
+                "engine": raw.get("engine", "unknown"),
+                "pages": raw.get("pages", []),
+                "mean_confidence": raw.get("mean_confidence"),
+                "low_confidence_pages": raw.get("low_confidence_pages", []),
+            }
+        )
+    except ValidationError:
+        return None
 
 
 async def _read_limited(upload: UploadFile, limit: int) -> bytes:

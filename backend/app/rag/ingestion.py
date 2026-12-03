@@ -1,4 +1,4 @@
-"""Document ingestion: read → parse → normalize → chunk → dedupe → embed → persist.
+"""Document ingestion: read → parse / OCR → normalize → chunk → dedupe → embed → persist.
 
 Idempotent: re-running for the same document replaces its chunks, so a job
 re-delivered after a worker crash produces the same end state.
@@ -31,6 +31,7 @@ from app.models.documents import (
 from app.providers.base import EmbeddingProvider
 from app.rag.chunking import ChunkDraft, chunk_blocks
 from app.rag.normalize import content_hash
+from app.rag.ocr import build_ocr_engine, ocr_options
 from app.rag.parsing import ParsedDocument, ParseError, parse_document
 from app.rag.storage import FileStorage
 
@@ -68,16 +69,18 @@ async def ingest_document(
     document.status = DocumentStatus.PROCESSING.value
     await session.commit()
 
+    ocr, options = build_ocr_engine(settings), ocr_options(settings)
+
     def parse_and_chunk(data: bytes) -> tuple[ParsedDocument, list[ChunkDraft]]:
-        parsed = parse_document(media_type, data)
+        parsed = parse_document(media_type, data, ocr=ocr, options=options)
         return parsed, _dedupe(
             chunk_blocks(parsed.blocks, settings.chunk_size_words, settings.chunk_overlap_words)
         )
 
     try:
         data = await storage.read(storage_key)
-        # CPU-bound parsing runs off the event loop, so lease and presence heartbeats
-        # keep running while a large PDF is parsed.
+        # CPU-bound parsing and OCR run off the event loop, so lease and presence
+        # heartbeats keep running while a large or scanned PDF is processed.
         parsed, drafts = await asyncio.to_thread(parse_and_chunk, data)
     except (ParseError, FileNotFoundError) as exc:
         code = exc.code if isinstance(exc, ParseError) else "file_missing"

@@ -11,6 +11,15 @@ from app.models.documents import DocumentStatus
 from app.rag.retrieval import RetrievalStrategy
 
 
+class OcrSummary(BaseModel):
+    """How a scanned document's text was obtained (no recognised text is included)."""
+
+    engine: str
+    pages: list[int]
+    mean_confidence: float | None
+    low_confidence_pages: list[int]
+
+
 class DocumentOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -24,6 +33,7 @@ class DocumentOut(BaseModel):
     source_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
+    ocr: OcrSummary | None = None
 
 
 class DocumentEnvelope(BaseModel):

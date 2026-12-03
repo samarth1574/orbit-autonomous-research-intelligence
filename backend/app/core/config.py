@@ -15,7 +15,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -48,6 +48,11 @@ class EmbeddingProviderKind(StrEnum):
 class RerankerKind(StrEnum):
     LEXICAL = "lexical"  # deterministic term-overlap scorer
     LOCAL = "local"  # fastembed cross-encoder (extra: local-ml)
+
+
+class OcrEngineKind(StrEnum):
+    TESSERACT = "tesseract"  # the `tesseract` binary (apt: tesseract-ocr; brew: tesseract)
+    NONE = "none"  # no OCR: scanned pages fail with `ocr_unavailable`
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -123,6 +128,24 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(default=25, ge=1, le=200)
     chunk_size_words: int = Field(default=220, ge=50, le=2000)
     chunk_overlap_words: int = Field(default=40, ge=0, le=500)
+
+    # --- OCR (scanned PDFs and images; docs/document-ai.md) ---------------------------
+    ocr_engine: OcrEngineKind = OcrEngineKind.TESSERACT
+    tesseract_cmd: str = "tesseract"
+    # Tesseract language packs joined with "+", e.g. "eng" or "eng+spa".
+    ocr_languages: str = Field(default="eng", pattern=r"^[a-z_]{3,16}(\+[a-z_]{3,16}){0,4}$")
+    # Tesseract page segmentation mode. 4 (one column of variable-size lines) and 3
+    # (automatic) measured about equal on forms, 6 clearly worse (ocr-sweep).
+    ocr_page_segmentation_mode: int = Field(default=4, ge=1, le=13)
+    # Median filter against scan speckle: 0 (off), 3 or 5 (see the preprocessing sweep).
+    ocr_median_filter: Literal[0, 3, 5] = 3
+    ocr_dpi: int = Field(default=300, ge=72, le=600)
+    ocr_max_pages: int = Field(default=50, ge=1, le=500)
+    ocr_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    # A PDF page with fewer extractable characters than this is treated as scanned.
+    ocr_min_page_chars: int = Field(default=25, ge=0, le=10_000)
+    # Pages whose mean word confidence is below this are flagged in the metadata.
+    ocr_low_confidence: float = Field(default=0.6, ge=0, le=1)
 
     # --- Research tools --------------------------------------------------------------
     academic_search_enabled: bool = True

@@ -300,9 +300,11 @@ def test_live_evaluation_is_skipped_without_a_provider_key(
     out = tmp_path / "live.json"
     code = main(["run", "--category", "live", "--no-db", "--output", str(out)])
     assert code == 0
-    (suite,) = json.loads(out.read_text())["suites"]
-    assert suite["status"] == "SKIPPED"
-    assert "no live model provider" in suite["skipped_reason"]
+    suites = json.loads(out.read_text())["suites"]
+    assert [s["suite"] for s in suites] == ["research-v1-live", "extraction-v1-live"]
+    for suite in suites:
+        assert suite["status"] == "SKIPPED"
+        assert "no live model provider" in suite["skipped_reason"]
 
 
 def test_live_evaluation_needs_a_key_and_an_explicit_opt_in(

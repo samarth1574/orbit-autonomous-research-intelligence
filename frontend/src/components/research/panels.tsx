@@ -405,8 +405,37 @@ export function StoppingPanel({ quality, task }: { quality: Quality | undefined;
           </p>
         )}
         <BudgetMeters rows={budgetRows(limits, usage, task)} />
+        <ModelUsage usage={task.budget_usage} />
       </div>
     </Panel>
+  );
+}
+
+/** Tokens, model wall time and estimated cost of a live run (absent in deterministic mode). */
+export function ModelUsage({ usage }: { usage: Record<string, unknown> }) {
+  const calls = isNumber(usage.model_calls) ? usage.model_calls : 0;
+  if (calls === 0) return null;
+  const input = isNumber(usage.input_tokens) ? usage.input_tokens : 0;
+  const output = isNumber(usage.output_tokens) ? usage.output_tokens : 0;
+  const latency = isNumber(usage.model_latency_ms) ? usage.model_latency_ms : null;
+  const unpriced = isNumber(usage.model_unpriced_calls) && usage.model_unpriced_calls > 0;
+  const micro = isNumber(usage.model_cost_micro_usd) ? usage.model_cost_micro_usd : 0;
+  const cost = unpriced ? "unpriced model" : `$${(micro / 1_000_000).toFixed(4)}`;
+  const items: [string, string][] = [
+    ["Model calls", formatNumber(calls)],
+    ["Tokens in / out", `${formatNumber(input)} / ${formatNumber(output)}`],
+    ["Model time", latency === null ? "—" : `${(latency / 1000).toFixed(1)} s (${formatNumber(Math.round(latency / calls))} ms per call)`],
+    ["Estimated cost", cost],
+  ];
+  return (
+    <dl aria-label="Model usage" className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3 sm:grid-cols-4">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-[11px] font-medium uppercase tracking-wide text-subtle-foreground">{label}</dt>
+          <dd className="mt-0.5 text-[13px] font-medium tabular">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

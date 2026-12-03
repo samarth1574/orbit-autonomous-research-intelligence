@@ -325,6 +325,28 @@ Acceptance criteria:
 - [x] Zero known critical defects; remaining issues listed in `docs/known-limitations.md` (0 critical, 0 open high; see [the audit](docs/final-engineering-audit.md))
 - [x] Full test and evaluation suite passes in CI on the release commit (recorded in [`release/final-quality-report.json`](release/final-quality-report.json) and the CI run for that commit)
 
+## Phase 14 — Document AI extension (post-release)
+
+**Status:** Done (2026-12-03), live model numbers blocked on an API key · **Depends on:** Phase 13
+
+Deliverables: OCR for scanned uploads (PNG, JPEG, TIFF, image-only PDF
+pages) with confidence metadata; upload-time image validation; a synthetic
+healthcare extraction corpus and gated `extraction-v1` suite (CER/WER, field
+precision/recall/F1, hallucination, straight-through, injection resistance);
+a rules baseline and a structured-output LLM extractor with two prompt
+versions; a model × prompt × effort comparison with latency, tokens and
+estimated cost; an OCR settings sweep; per-call latency and cost accounting
+in research runs; [docs/document-ai.md](docs/document-ai.md).
+
+Acceptance criteria:
+
+- [x] A scan uploaded through the API is ingested with page-aware chunks and an OCR summary; without OCR it fails with `ocr_unavailable`, never as an empty document (`tests/db/test_documents_db.py`)
+- [x] Fake and oversized images are rejected before storage (security-v1 `sec-upload-003`, `-004`, `-012`; 120/120 pass)
+- [x] `extraction-v1` passes its thresholds in CI with Ubuntu's Tesseract, and BLOCKED (exit 2) when Tesseract is missing (measured on 5.5.5 and 5.3.4)
+- [x] OCR defaults chosen by a measured sweep, not by guesswork (`python -m evals ocr-sweep`)
+- [x] Model rows report SKIPPED without `--live` or a key, never PASS; cost is never guessed for an unpriced model (`tests/test_extraction_eval.py`, `tests/test_extraction.py`)
+- [ ] Live model comparison numbers (blocked: no API key)
+
 ---
 
 ## Appendix — Making the repository public

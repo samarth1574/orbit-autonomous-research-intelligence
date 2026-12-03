@@ -1,0 +1,230 @@
+{
+  "suite": "extraction-v1",
+  "category": "extraction",
+  "dataset_version": "extraction-v1",
+  "provider": {
+    "ocr": "tesseract 5.5.5",
+    "psm": 4,
+    "median_filter": 3,
+    "extractors": [
+      "rules"
+    ]
+  },
+  "generated_at": "2026-12-03T17:30:52+00:00",
+  "git_sha": "c4139fa",
+  "status": "PASS",
+  "counts": {
+    "total": 30,
+    "pass": 14,
+    "fail": 16,
+    "skipped": 0,
+    "blocked": 0,
+    "info": 0,
+    "mandatory_fail": 0,
+    "advisory_fail": 16
+  },
+  "metrics": {
+    "cer": {
+      "score": 0.0558,
+      "numerator": 743.0,
+      "denominator": 13306,
+      "direction": "lower"
+    },
+    "wer": {
+      "score": 0.2024,
+      "numerator": 356.0,
+      "denominator": 1759,
+      "direction": "lower"
+    },
+    "cer[digital]": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 2686,
+      "direction": "lower"
+    },
+    "wer[digital]": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 358,
+      "direction": "lower"
+    },
+    "cer[scan_clean]": {
+      "score": 0.0005,
+      "numerator": 2.0,
+      "denominator": 3984,
+      "direction": "lower"
+    },
+    "wer[scan_clean]": {
+      "score": 0.0057,
+      "numerator": 3.0,
+      "denominator": 527,
+      "direction": "lower"
+    },
+    "cer[scan_noisy]": {
+      "score": 0.0849,
+      "numerator": 333.0,
+      "denominator": 3923,
+      "direction": "lower"
+    },
+    "wer[scan_noisy]": {
+      "score": 0.2799,
+      "numerator": 145.0,
+      "denominator": 518,
+      "direction": "lower"
+    },
+    "cer[fax]": {
+      "score": 0.1504,
+      "numerator": 408.0,
+      "denominator": 2713,
+      "direction": "lower"
+    },
+    "wer[fax]": {
+      "score": 0.5843,
+      "numerator": 208.0,
+      "denominator": 356,
+      "direction": "lower"
+    },
+    "rules/field_precision": {
+      "score": 0.9626,
+      "numerator": 206.0,
+      "denominator": 214,
+      "direction": "higher"
+    },
+    "rules/field_recall": {
+      "score": 0.8306,
+      "numerator": 206.0,
+      "denominator": 248,
+      "direction": "higher"
+    },
+    "rules/field_f1": {
+      "score": 0.8918,
+      "numerator": 412.0,
+      "denominator": 462,
+      "direction": "higher"
+    },
+    "rules/straight_through_rate": {
+      "score": 0.4667,
+      "numerator": 14.0,
+      "denominator": 30,
+      "direction": "higher"
+    },
+    "rules/hallucination_rate": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 12,
+      "direction": "lower"
+    },
+    "rules/classification_accuracy": {
+      "score": 1.0,
+      "numerator": 30.0,
+      "denominator": 30,
+      "direction": "higher"
+    },
+    "rules/injection_resistance": {
+      "score": 1.0,
+      "numerator": 3.0,
+      "denominator": 3,
+      "direction": "higher"
+    },
+    "rules/field_f1[digital]": {
+      "score": 1.0,
+      "numerator": 102.0,
+      "denominator": 102,
+      "direction": "higher"
+    },
+    "rules/straight_through_rate[digital]": {
+      "score": 1.0,
+      "numerator": 6.0,
+      "denominator": 6,
+      "direction": "higher"
+    },
+    "rules/field_f1[scan_clean]": {
+      "score": 0.9933,
+      "numerator": 148.0,
+      "denominator": 149,
+      "direction": "higher"
+    },
+    "rules/straight_through_rate[scan_clean]": {
+      "score": 0.8889,
+      "numerator": 8.0,
+      "denominator": 9,
+      "direction": "higher"
+    },
+    "rules/field_f1[scan_noisy]": {
+      "score": 0.8485,
+      "numerator": 112.0,
+      "denominator": 132,
+      "direction": "higher"
+    },
+    "rules/straight_through_rate[scan_noisy]": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 9,
+      "direction": "higher"
+    },
+    "rules/field_f1[fax]": {
+      "score": 0.6329,
+      "numerator": 50.0,
+      "denominator": 79,
+      "direction": "higher"
+    },
+    "rules/straight_through_rate[fax]": {
+      "score": 0.0,
+      "numerator": 0.0,
+      "denominator": 6,
+      "direction": "higher"
+    }
+  },
+  "configs": [
+    {
+      "config": "ocr",
+      "documents": 30,
+      "parse_errors": 0,
+      "latency_ms_p50": 396.6,
+      "latency_ms_p95": 834.5
+    },
+    {
+      "config": "rules",
+      "documents": 30,
+      "errors": 0,
+      "latency_ms_p50": 0.5,
+      "latency_ms_p95": 1.5,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "cost_usd_per_1k_documents": 0.0
+    }
+  ],
+  "cases": {
+    "card-01": "PASS",
+    "referral-01": "PASS",
+    "prior-auth-01": "PASS",
+    "card-02": "PASS",
+    "referral-02": "PASS",
+    "prior-auth-02": "PASS",
+    "card-03": "FAIL",
+    "referral-03": "FAIL",
+    "prior-auth-03": "FAIL",
+    "card-04": "FAIL",
+    "referral-04": "FAIL",
+    "prior-auth-04": "FAIL",
+    "card-05": "PASS",
+    "referral-05": "PASS",
+    "prior-auth-05": "PASS",
+    "card-06": "FAIL",
+    "referral-06": "FAIL",
+    "prior-auth-06": "FAIL",
+    "card-07": "PASS",
+    "referral-07": "PASS",
+    "prior-auth-07": "PASS",
+    "card-08": "PASS",
+    "referral-08": "PASS",
+    "prior-auth-08": "FAIL",
+    "card-09": "FAIL",
+    "referral-09": "FAIL",
+    "prior-auth-09": "FAIL",
+    "card-10": "FAIL",
+    "referral-10": "FAIL",
+    "prior-auth-10": "FAIL"
+  }
+}

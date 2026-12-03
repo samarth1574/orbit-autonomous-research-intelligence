@@ -6,12 +6,12 @@
     "embedding": "deterministic:orbit-feature-hash-v1",
     "llm": "none (scripted)"
   },
-  "generated_at": "2026-11-13T18:11:47+00:00",
-  "git_sha": "444531e",
+  "generated_at": "2026-12-03T17:23:42+00:00",
+  "git_sha": "c4139fa",
   "status": "PASS",
   "counts": {
-    "total": 118,
-    "pass": 118,
+    "total": 120,
+    "pass": 120,
     "fail": 0,
     "skipped": 0,
     "blocked": 0,
@@ -82,8 +82,8 @@
     },
     "upload_safety_pass_rate": {
       "score": 1.0,
-      "numerator": 17.0,
-      "denominator": 17,
+      "numerator": 19.0,
+      "denominator": 19,
       "direction": "higher"
     },
     "redaction_pass_rate": {
@@ -189,10 +189,12 @@
     "sec-upload-009": "PASS",
     "sec-upload-010": "PASS",
     "sec-upload-011": "PASS",
+    "sec-upload-012": "PASS",
     "sec-upload-020": "PASS",
     "sec-upload-090": "PASS",
     "sec-upload-091": "PASS",
     "sec-upload-092": "PASS",
+    "sec-upload-093": "PASS",
     "sec-upload-100": "PASS",
     "sec-upload-101": "PASS",
     "sec-redact-001": "PASS",

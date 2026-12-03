@@ -37,6 +37,16 @@ class ResearchEngineStatus(BaseModel):
     academic_search: bool
 
 
+class OcrStatus(BaseModel):
+    """OCR for scanned uploads, as seen from the API's environment (the worker
+    runs the same image in a deployment)."""
+
+    engine: Literal["tesseract", "none"]
+    status: Literal["ok", "unavailable", "disabled"]
+    version: str | None  # e.g. "tesseract 5.5.5"
+    languages: str
+
+
 class GuardrailStatus(BaseModel):
     validator_version: str
     prompt_version: str
@@ -52,4 +62,5 @@ class SystemStatus(BaseModel):
     persistence: PersistenceStatus
     worker: WorkerStatus
     research: ResearchEngineStatus
+    ocr: OcrStatus
     guardrails: GuardrailStatus

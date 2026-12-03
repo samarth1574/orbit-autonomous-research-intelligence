@@ -28,6 +28,8 @@ dependencies = [
   "pypdf>=6,<8",
   "python-docx>=1.1,<2",
   "python-multipart>=0.0.20,<1",
+  "pillow>=12,<14",
+  "pypdfium2>=5,<6",
 ]
 
 [project.optional-dependencies]
@@ -74,7 +76,7 @@ files = ["app", "tests", "migrations", "evals"]
 
 [[tool.mypy.overrides]]
 # Third-party packages without inline type information.
-module = ["fastembed.*", "pgvector.*"]
+module = ["fastembed.*", "pgvector.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

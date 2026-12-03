@@ -13,7 +13,18 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings, get_settings
 from app.main import create_app
 
-_ENV_PREFIXES = ("APP_", "LOG_", "CORS_", "POSTGRES_", "DATABASE_", "DB_", "CLERK_", "DEV_AUTH")
+_ENV_PREFIXES = (
+    "APP_",
+    "LOG_",
+    "CORS_",
+    "POSTGRES_",
+    "DATABASE_",
+    "DB_",
+    "CLERK_",
+    "DEV_AUTH",
+    "OCR_",
+    "TESSERACT_",
+)
 
 
 @pytest.fixture(autouse=True)

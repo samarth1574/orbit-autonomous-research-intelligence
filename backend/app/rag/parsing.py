@@ -1,8 +1,15 @@
-"""Text extraction with structure: PDF pages, DOCX/Markdown section paths.
+"""Text extraction with structure: PDF pages, DOCX/Markdown section paths, OCR.
 
-Every block carries the page (PDF) or section path (DOCX headings, Markdown
-ATX headings) it came from, so each chunk can be traced back to its location.
-Failures raise `ParseError` with a safe code stored on the document.
+Every block carries the page (PDF, image frame) or section path (DOCX headings,
+Markdown ATX headings) it came from, so each chunk can be traced back to its
+location. Failures raise `ParseError` with a safe code stored on the document.
+
+Scanned content (docs/document-ai.md): a PDF page whose text layer has fewer
+than `OcrOptions.min_page_chars` characters is rendered and recognised with the
+OCR engine; PNG, JPEG and TIFF uploads are recognised frame by frame. The OCR
+engine, mean word confidence per page and low-confidence pages are recorded in
+the document metadata. Without an engine, a document with no text layer fails
+with `ocr_unavailable` instead of being stored empty.
 """
 
 from __future__ import annotations
@@ -12,8 +19,17 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.rag.detect import DOCX, MARKDOWN, PDF, TEXT, decode_text
+from app.rag.detect import DOCX, IMAGE_TYPES, MARKDOWN, PDF, TEXT, decode_text
 from app.rag.normalize import normalize_text
+from app.rag.ocr import (
+    OcrEngine,
+    OcrError,
+    OcrOptions,
+    OcrPage,
+    image_frames,
+    open_image,
+    render_pdf_pages,
+)
 
 MAX_PDF_PAGES = 2000
 MAX_TEXT_CHARS = 5_000_000
@@ -39,9 +55,18 @@ class ParsedDocument:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-def parse_document(media_type: str, data: bytes) -> ParsedDocument:
+def parse_document(
+    media_type: str,
+    data: bytes,
+    *,
+    ocr: OcrEngine | None = None,
+    options: OcrOptions | None = None,
+) -> ParsedDocument:
+    opts = options or OcrOptions()
     if media_type == PDF:
-        parsed = _parse_pdf(data)
+        parsed = _parse_pdf(data, ocr, opts)
+    elif media_type in IMAGE_TYPES:
+        parsed = _parse_image(data, ocr, opts)
     elif media_type == DOCX:
         parsed = _parse_docx(data)
     elif media_type in (MARKDOWN, TEXT):
@@ -65,7 +90,7 @@ def _paragraphs(text: str) -> list[str]:
     return [part for part in re.split(r"\n\s*\n", text) if part.strip()]
 
 
-def _parse_pdf(data: bytes) -> ParsedDocument:
+def _parse_pdf(data: bytes, ocr: OcrEngine | None, options: OcrOptions) -> ParsedDocument:
     from pypdf import PdfReader
     from pypdf.errors import PyPdfError
 
@@ -75,15 +100,88 @@ def _parse_pdf(data: bytes) -> ParsedDocument:
             raise ParseError("encrypted_pdf")
         if len(reader.pages) > MAX_PDF_PAGES:
             raise ParseError("too_many_pages")
-        blocks: list[Block] = []
-        for number, page in enumerate(reader.pages, start=1):
-            for paragraph in _paragraphs(page.extract_text() or ""):
-                blocks.append(Block(paragraph, page=number))
-        return ParsedDocument(blocks, page_count=len(reader.pages), metadata={"parser": "pypdf"})
+        texts = [page.extract_text() or "" for page in reader.pages]
     except ParseError:
         raise
     except (PyPdfError, ValueError, KeyError, TypeError, OSError) as exc:
         raise ParseError("parse_failed") from exc
+
+    scanned = [i for i, text in enumerate(texts) if len(text.strip()) < options.min_page_chars]
+    recognised: dict[int, OcrPage] = {}
+    if scanned and ocr is not None:
+        if len(scanned) > options.max_pages:
+            raise ParseError("ocr_page_limit")
+        try:
+            for index, image in zip(
+                scanned, render_pdf_pages(data, scanned, options.dpi), strict=True
+            ):
+                recognised[index] = ocr.recognize(image)
+        except OcrError as exc:
+            raise ParseError(exc.code) from exc
+    elif scanned and len(scanned) == len(texts) and not any(t.strip() for t in texts):
+        raise ParseError("ocr_unavailable")
+
+    blocks: list[Block] = []
+    for index, text in enumerate(texts):
+        page_text = recognised[index].text if index in recognised else text
+        for paragraph in _paragraphs(page_text):
+            blocks.append(Block(paragraph, page=index + 1))
+    metadata: dict[str, Any] = {"parser": "pypdf+ocr" if recognised else "pypdf"}
+    if recognised:
+        metadata["ocr"] = _ocr_metadata(ocr, recognised, options, rendered_dpi=options.dpi)
+    elif scanned:
+        # Pages without a text layer that were not recognised (OCR disabled).
+        metadata["ocr_skipped_pages"] = [i + 1 for i in scanned]
+    return ParsedDocument(blocks, page_count=len(texts), metadata=metadata)
+
+
+def _parse_image(data: bytes, ocr: OcrEngine | None, options: OcrOptions) -> ParsedDocument:
+    if ocr is None:
+        raise ParseError("ocr_unavailable")
+    recognised: dict[int, OcrPage] = {}
+    try:
+        image = open_image(data)
+        for index, frame in enumerate(image_frames(image, options.max_pages)):
+            recognised[index] = ocr.recognize(frame)
+    except OcrError as exc:
+        raise ParseError(exc.code) from exc
+    blocks = [
+        Block(paragraph, page=index + 1)
+        for index, page in recognised.items()
+        for paragraph in _paragraphs(page.text)
+    ]
+    return ParsedDocument(
+        blocks,
+        page_count=len(recognised),
+        metadata={
+            "parser": "image+ocr",
+            "ocr": _ocr_metadata(ocr, recognised, options, rendered_dpi=None),
+        },
+    )
+
+
+def _ocr_metadata(
+    ocr: OcrEngine | None,
+    pages: dict[int, OcrPage],
+    options: OcrOptions,
+    *,
+    rendered_dpi: int | None,
+) -> dict[str, Any]:
+    scored = {i: p.confidence for i, p in pages.items() if p.confidence is not None}
+    words = sum(p.words for p in pages.values())
+    weighted = sum((p.confidence or 0) * p.words for p in pages.values())
+    return {
+        "engine": ocr.version if ocr is not None else "none",
+        # PDF pages are rendered at this resolution; image uploads are used as sent.
+        "rendered_dpi": rendered_dpi,
+        "pages": sorted(i + 1 for i in pages),
+        "words": words,
+        "mean_confidence": round(weighted / words, 4) if words else None,
+        "page_confidence": {str(i + 1): round(c, 4) for i, c in sorted(scored.items())},
+        "low_confidence_pages": sorted(
+            i + 1 for i, c in scored.items() if c < options.low_confidence
+        ),
+    }
 
 
 def _parse_docx(data: bytes) -> ParsedDocument:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -14,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import __version__
 from app.agents.llm import PROMPT_VERSION
 from app.auth.dependencies import CurrentPrincipal
-from app.core.config import Settings
+from app.core.config import OcrEngineKind, Settings
 from app.db.session import get_session
 from app.models.jobs import Job, JobStatus, WorkerHeartbeat
+from app.rag.ocr import tesseract_version
 from app.research.validation import VALIDATOR_VERSION
 from app.schemas import system as S
 from app.schemas.errors import ErrorResponse
@@ -87,11 +89,28 @@ async def system_status(
             else "not_configured",
             academic_search=settings.academic_search_enabled,
         ),
+        # The first call runs `tesseract --version` (cached afterwards): off the loop.
+        ocr=await asyncio.to_thread(_ocr_status, settings),
         guardrails=S.GuardrailStatus(
             validator_version=VALIDATOR_VERSION,
             prompt_version=PROMPT_VERSION,
             exports_require_validation=True,
         ),
+    )
+
+
+def _ocr_status(settings: Settings) -> S.OcrStatus:
+    if settings.ocr_engine is OcrEngineKind.NONE:
+        return S.OcrStatus(
+            engine="none", status="disabled", version=None, languages=settings.ocr_languages
+        )
+    version = tesseract_version(settings.tesseract_cmd)
+    available = version != "unavailable"
+    return S.OcrStatus(
+        engine="tesseract",
+        status="ok" if available else "unavailable",
+        version=version if available else None,
+        languages=settings.ocr_languages,
     )
 
 

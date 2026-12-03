@@ -82,16 +82,27 @@ def roles_for(deps: ResearchDeps, task: ResearchTask) -> tuple[ResearchRoles, Ca
 
 
 def record_model_calls(task: ResearchTask, counter: CallCounter) -> None:
-    """Persist the model calls and provider-reported tokens recorded since the last call."""
+    """Persist the model calls, provider-reported tokens, wall time and estimated
+    cost recorded since the last call."""
     used = counter.used - usage_of(task, "model_calls")
-    if used > 0 or counter.input_tokens or counter.output_tokens:
+    if used > 0 or counter.input_tokens or counter.output_tokens or counter.latency_ms:
+        extra = {
+            key: value
+            for key, value in (
+                ("model_latency_ms", counter.latency_ms),
+                ("model_cost_micro_usd", counter.cost_micro_usd),
+                ("model_unpriced_calls", counter.unpriced_calls),
+            )
+            if value
+        }
         bump_usage(
             task,
             model_calls=max(used, 0),
             input_tokens=counter.input_tokens,
             output_tokens=counter.output_tokens,
+            **extra,
         )
-    counter.input_tokens = counter.output_tokens = 0  # recorded; never count twice
+    counter.reset_recorded()  # recorded; never count twice
 
 
 async def _interrupted(

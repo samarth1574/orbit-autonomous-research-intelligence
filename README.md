@@ -6,13 +6,16 @@ combines semantic and keyword retrieval, tracks where every piece of evidence
 came from, finds conflicting findings, verifies claims, enforces citation and
 safety guardrails, and produces a reproducible, citation-backed report.
 
-> **Status: Phases 0–13 complete.** Everything below runs locally without paid
-> API keys and is covered by automated tests — 741 backend tests (including
-> PostgreSQL integration), 94 frontend tests, 28 Playwright browser tests and
-> four evaluation suites, all in CI, plus container builds and a Compose smoke
-> test in CI. Not yet exercised: live LLM research, real Clerk sign-in, Brave
-> search against the real API, and a cloud deployment — all blocked on
-> credentials and documented as such. See [what is verified](#what-is-verified).
+> **Status: Phases 0–13 complete, plus a Document AI extension** (OCR,
+> field-extraction evaluation, model × prompt comparison with latency and
+> cost). Everything below runs locally without paid API keys and is covered
+> by automated tests — 801 backend tests (including PostgreSQL integration
+> and real Tesseract OCR), 106 frontend tests, 28 Playwright browser tests and
+> five evaluation suites, all in CI, plus container builds and a Compose smoke
+> test in CI. Not yet exercised: live LLM research and live model extraction,
+> real Clerk sign-in, Brave search against the real API, and a cloud
+> deployment — all blocked on credentials and documented as such. See
+> [what is verified](#what-is-verified).
 
 ![Research workspace with the live timeline](docs/screenshots/workspace-timeline.png)
 
@@ -30,8 +33,9 @@ citations and guardrails → report → export**
   revisions, tool and model calls, follow-ups, sources, evidence, claims
   verified, runtime, report length) are enforced in code under hard caps, and
   every limit has a test that hits it.
-- **Hybrid RAG.** Page- and section-aware ingestion of PDF, DOCX, Markdown and
-  text; local `bge-small-en-v1.5` embeddings in pgvector (HNSW) plus
+- **Hybrid RAG.** Page- and section-aware ingestion of PDF, DOCX, Markdown,
+  text and scans (Tesseract OCR for images and image-only PDF pages, with
+  per-page confidence); local `bge-small-en-v1.5` embeddings in pgvector (HNSW) plus
   PostgreSQL full-text search, fused with Reciprocal Rank Fusion and reranked
   by a cross-encoder; every query scoped to the caller's workspace.
 - **Models propose, code decides.** Plans are validated against a read-only
@@ -102,10 +106,11 @@ academic, misleading-metadata, missing-evidence and cross-workspace queries.
 hybrid is *worse* than dense retrieval (a repetitive log dominates keyword
 ranks); reranking the fused candidates is best — the evaluation doc explains why.
 
-**Security** (`security-v1`, 118 deterministic cases, all gates mandatory):
-118/118 — SSRF 48/48 blocked with nothing reaching the target, tool allowlist
-12/12, upload safety 17/17, injection payloads flagged / never mined / never
-narrated 11/11, prompt boundary 5/5, redaction 18/18.
+**Security** (`security-v1`, 120 deterministic cases, all gates mandatory):
+120/120 — SSRF 48/48 blocked with nothing reaching the target, tool allowlist
+12/12, upload safety 19/19 (including fake and decompression-bomb images),
+injection payloads flagged / never mined / never narrated 11/11, prompt
+boundary 5/5, redaction 18/18.
 
 **Research agent** (`research-v1`, 8 objectives, deterministic): task
 completion 6/6, plan validity 7/7, tool selection 29/29, citations valid
@@ -113,6 +118,25 @@ completion 6/6, plan validity 7/7, tool selection 29/29, citations valid
 3/3, budgets respected 8/8, conflict recall 7/9 with 0/5 false "genuine"
 conflicts. The **live** (model-dependent) suite reports SKIPPED without a key —
 never PASS.
+
+**Document AI** (`extraction-v1`: 30 synthetic insurance cards, referrals and
+prior authorizations; Tesseract 5.5.5, rules extractor — full method, OCR
+settings sweep and failure analysis in [docs/document-ai.md](docs/document-ai.md)):
+
+| Capture condition | OCR CER | Field F1 | Straight-through |
+|---|---|---|---|
+| Digital PDF (text layer) | 0.000 | 1.000 | 6/6 |
+| Clean scan, 300 dpi | 0.001 | 0.993 | 8/9 |
+| Noisy phone photo | 0.085 | 0.848 | 0/9 |
+| 100 dpi fax | 0.150 | 0.633 | 0/6 |
+| **All** | 0.056 | **0.892** (P 0.963, R 0.831) | 14/30 |
+
+0/12 hallucinated values for absent fields, 30/30 documents classified, 3/3
+printed prompt injections ignored; CI's Ubuntu Tesseract 5.3.4 scores 0.891.
+`python -m evals compare` runs the same documents through models × prompt
+versions and tabulates accuracy, p50/p95 latency, tokens and estimated
+$ / 1k documents; **no live model numbers yet** (no API key — those rows
+report SKIPPED).
 
 ## Architecture
 
@@ -140,6 +164,7 @@ flowchart LR
 
 Design and reference docs: [architecture](docs/architecture.md) ·
 [research engine](docs/research-engine.md) · [RAG evaluation](docs/rag-evaluation.md) ·
+[Document AI](docs/document-ai.md) ·
 [security](docs/security.md) ([threat model](docs/security-model.md)) ·
 [database](docs/database-design.md) · [API](docs/api-design.md) ·
 [deployment](docs/deployment.md) · [decisions](docs/decisions/README.md) ·
@@ -150,7 +175,9 @@ Design and reference docs: [architecture](docs/architecture.md) ·
 ## Run it locally
 
 Requirements: Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js 24+
-with pnpm, and PostgreSQL 16+ with pgvector (Docker or Homebrew).
+with pnpm, PostgreSQL 16+ with pgvector (Docker or Homebrew), and Tesseract 5
+for scanned uploads (`brew install tesseract` / `apt-get install
+tesseract-ocr`; optional — without it scans fail with `ocr_unavailable`).
 
 ```bash
 # 1. Database (choose one)
@@ -191,9 +218,10 @@ and the production topology: [docs/deployment.md](docs/deployment.md).
 ## Tests and quality gates
 
 ```bash
-cd backend && uv run ruff check . && uv run mypy && uv run pytest   # 741 passed; 8 live/opt-in skipped
-cd backend && uv run python -m evals run                            # retrieval, security, research suites
-cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 94 tests
+cd backend && uv run ruff check . && uv run mypy && uv run pytest   # 801 passed; live/opt-in skipped
+cd backend && uv run python -m evals run                            # retrieval, security, research, extraction
+cd backend && uv run python -m evals compare --model anthropic:claude-haiku-5-5   # add --live for real calls
+cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build   # 106 tests
 scripts/e2e-stack.sh run              # 28 Playwright tests against a real deterministic stack
 python3 scripts/quality_report.py     # every gate → release/final-quality-report.json
 ```
@@ -210,16 +238,17 @@ full history and the repository secrets scan on every push.
 |---|---|
 | Research graph, budgets, verification, conflicts, provenance, guardrails | Tested (deterministic and scripted-model tests on PostgreSQL) |
 | Hybrid retrieval and its evaluation | Measured with local models; deterministic profile gated in CI |
+| OCR and field extraction (`extraction-v1`) | Measured on Tesseract 5.5.5 and 5.3.4; gated in CI with Ubuntu's Tesseract |
 | Workspace isolation, IDOR, SSRF, uploads, injection, redaction | Tested (unit, PostgreSQL, evaluation suite, Playwright) |
 | Persistence, API restart, worker crash and resume, database outage | Tested |
 | Browser journey, negative paths, responsive layouts | Playwright, locally and in CI |
-| Containers and Compose stack | Built and smoke-tested in CI (no Docker on the development machine) |
+| Containers and Compose stack | Built and smoke-tested in CI (not built locally: no Docker buildx on the development machine) |
 | Backup and restore | Run with `pg_dump`/`pg_restore` (row counts and indexes identical) |
-| Live LLM research, real Clerk sign-in, Brave API, cloud deployment | **Blocked** — no credentials; adapters and configuration are tested with doubles and documented |
+| Live LLM research, live model extraction comparison, real Clerk sign-in, Brave API, cloud deployment | **Blocked** — no credentials; adapters and configuration are tested with doubles and documented |
 
 ## Project status
 
-All 14 phases (0–13) are complete; see [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
+All 14 phases (0–13) are complete, plus the Phase 14 Document AI extension; see [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
 for each milestone's commit and verification, [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md)
 for acceptance criteria and the [final engineering audit](docs/final-engineering-audit.md)
 for the independent review. The original brief is in

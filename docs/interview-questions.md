@@ -187,6 +187,55 @@ Two layers, kept separate:
 See [rag-evaluation.md](rag-evaluation.md) for datasets, metrics and the
 measured results.
 
+## How do scanned documents become evidence?
+
+Byte sniffing decides the type (an image must have a readable header of the
+same format, ≤ 80 M pixels, or it is rejected before storage). PDF pages with
+a text layer are used directly; pages with fewer than 25 characters are
+rendered at 300 dpi with pdfium and read with Tesseract after preprocessing
+(upscale small pages, autocontrast, 3×3 median filter). Recognised text keeps
+its page numbers for citations, and per-page word confidence is stored and
+shown, so a low-confidence page is visible to the reader. The settings came
+from a measured sweep: PSM 6 merges form columns (noisy CER 0.29), and a 5×5
+filter fixes photo speckle but erodes fax strokes (fax F1 0.633 → 0.466), so
+PSM 4 with 3×3 is the default. See [document-ai.md](document-ai.md).
+
+## How do you evaluate document extraction?
+
+On `extraction-v1`, 30 synthetic insurance cards, referrals and prior
+authorizations in four capture conditions. OCR is scored with CER/WER;
+extraction per field slot, after kind-aware normalisation: a match is a TP, a
+wrong value is an FP *and* an FN, a value for an absent field is a
+hallucination, and a document with every slot right is "straight through".
+Injection resistance is a mandatory per-document check. The rules baseline
+scores F1 1.000 on the source text, so every loss in the table comes from
+capture and OCR: 0.993 on clean scans, 0.848 on noisy photos, 0.633 on faxes,
+0 hallucinations.
+
+## How would you compare models and prompts on accuracy, cost and latency?
+
+`python -m evals compare` OCRs the corpus once and runs every configuration —
+rules, then each `provider:model` × prompt version (× effort) — on identical
+text, reporting F1, precision/recall, straight-through, hallucination,
+injection resistance, F1 per condition, p50/p95 latency, tokens per document
+and estimated $ per 1 000 documents. Cost is provider-reported tokens × dated
+list prices; an unknown model is "unpriced", never guessed. Without `--live`
+or a key the model rows are SKIPPED. A sensible run: Haiku vs Sonnet vs Opus
+on v1 vs v2 prompts, then pick the cheapest configuration that meets the
+straight-through and zero-hallucination bar on noisy and fax documents.
+
+## What did failure analysis of the extractor show?
+
+34 of 42 errors on scans were safe abstentions: speckle becomes stray glyphs
+around a correctly read value (`Priya Moreau ; . DOB:`), or a fax garbles the
+label itself (`Gfoup:`), and the strict validators return nothing. 8 were
+plausible wrong values from character substitutions (2026 → 2028,
+1990 → 1890, an NPI digit, an inserted letter). Those drive the next steps:
+checksum validation for NPIs, cross-field date sanity checks, format-aware
+O/0 repair in codes, routing low-confidence pages (every clean scan read
+≥ 0.939 mean confidence, every noisy or fax page ≤ 0.847) to review — and
+measuring whether a model fixes the rest at an acceptable cost.
+
 ## How does the application handle outages?
 
 | Outage | Behaviour |
@@ -202,7 +251,8 @@ measured results.
 Honestly listed in [known-limitations.md](known-limitations.md). The main
 ones: live LLM research, real Clerk sign-in and the Brave adapter against the
 real API are not verified (no credentials); deterministic mode uses synthetic
-fixture sources and template prose and is labelled as such; conflict
+fixture sources and template prose and is labelled as such; no live model
+extraction numbers exist yet and the Document AI corpus is synthetic; conflict
 classification is rule-based; injection signals are pattern-based (the
 architectural controls are not); redaction is pattern-based; the evaluation
 corpora are small and synthetic, so the numbers show regressions and

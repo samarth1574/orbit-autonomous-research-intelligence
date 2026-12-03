@@ -38,7 +38,8 @@ Negative:
 - pypdf's layout handling is weaker than PyMuPDF's: multi-column layouts,
   tables and ligatures may extract imperfectly. Retrieval evaluation in
   Phase 4 will measure the impact on our fixtures.
-- No OCR, so scanned documents are unsupported until a later decision.
+- No OCR, so scanned documents are unsupported until a later decision
+  (made in [0010](0010-ocr-tesseract.md), 2026-12-03).
 
 ## Alternatives considered
 

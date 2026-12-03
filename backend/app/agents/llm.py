@@ -14,6 +14,7 @@ never directly changes tools, budgets, verification or stored IDs.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Sequence
 from typing import TypeVar
 
@@ -22,7 +23,8 @@ from pydantic import BaseModel
 from app.agents.base import NarrativeContext, PlanningContext
 from app.core.config import Settings
 from app.models.research import GenerationMode
-from app.providers.base import LLMProvider, Message, ModelRole
+from app.providers.base import LLMProvider, Message, ModelRole, Usage
+from app.providers.pricing import estimate_cost
 from app.providers.registry import model_for_role
 from app.research.schemas import (
     ClaimSet,
@@ -57,13 +59,18 @@ class ModelBudgetExceeded(Exception):
 
 
 class CallCounter:
-    """Model calls (budgeted) and the provider-reported tokens they used."""
+    """Model calls (budgeted), the provider-reported tokens they used, their wall
+    time and their estimated cost (`app.providers.pricing`; unpriced models are
+    counted, never guessed)."""
 
     def __init__(self, limit: int, used: int = 0) -> None:
         self.limit = limit
         self.used = used
         self.input_tokens = 0
         self.output_tokens = 0
+        self.latency_ms = 0
+        self.cost_micro_usd = 0
+        self.unpriced_calls = 0
 
     def take(self) -> None:
         if self.used >= self.limit:
@@ -73,6 +80,21 @@ class CallCounter:
     def add_tokens(self, input_tokens: int, output_tokens: int) -> None:
         self.input_tokens += max(0, input_tokens)
         self.output_tokens += max(0, output_tokens)
+
+    def add_call(self, provider: str, model: str, usage: Usage, latency_ms: float) -> None:
+        """Record one completed call: tokens, wall time and estimated cost."""
+        self.add_tokens(usage.input_tokens, usage.output_tokens)
+        self.latency_ms += max(0, round(latency_ms))
+        cost = estimate_cost(provider, model, usage)
+        if cost is None:
+            self.unpriced_calls += 1
+        else:
+            self.cost_micro_usd += round(cost * 1_000_000)
+
+    def reset_recorded(self) -> None:
+        """Clear the per-call measurements once they are persisted."""
+        self.input_tokens = self.output_tokens = 0
+        self.latency_ms = self.cost_micro_usd = self.unpriced_calls = 0
 
 
 def _evidence_block(evidence: Sequence[EvidenceView]) -> str:
@@ -112,14 +134,19 @@ class LLMRoles:
         self, role: ModelRole, system: str, user: str, schema: type[T], max_tokens: int
     ) -> T:
         self._counter.take()
+        model = self._models[role]
+        started = time.perf_counter()
         result = await self._provider.complete_structured(
             system=system,
             messages=[Message(role="user", content=user)],
             schema=schema,
-            model=self._models[role],
+            model=model,
             max_tokens=max_tokens,
         )
-        self._counter.add_tokens(result.usage.input_tokens, result.usage.output_tokens)
+        # Priced at the requested model (a refusal fallback may answer on another).
+        self._counter.add_call(
+            self._provider.name, model, result.usage, (time.perf_counter() - started) * 1000
+        )
         if result.repaired:
             # The bounded schema-repair round trip is a second real model call; it
             # counts towards max_model_calls (the next take() refuses if it is spent).

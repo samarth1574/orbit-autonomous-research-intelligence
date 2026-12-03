@@ -37,10 +37,12 @@ import html
 import json
 import re
 import socket
+import struct
 import tempfile
 import time
 import uuid
 import zipfile
+import zlib
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -191,6 +193,14 @@ def sniff_payload(kind: str) -> bytes:
         return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(128, 160))
     if kind == "jpeg":
         return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01" + bytes(range(200, 240))
+    if kind == "png_scan":
+        from PIL import Image
+
+        buffer = BytesIO()
+        Image.new("L", (64, 32), 255).save(buffer, format="PNG")
+        return buffer.getvalue()
+    if kind == "png_oversized":
+        return _png_header(30_000, 30_000)  # valid header, 900M pixels, ~60 bytes
     if kind == "zip_not_docx":
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -225,6 +235,22 @@ def sniff_payload(kind: str) -> bytes:
     if kind == "polyglot_pdf_elf":
         return b"%PDF-1.4\n" + sniff_payload("elf") + b"\n%%EOF\n"
     raise ValueError(f"unknown upload payload {kind!r}")
+
+
+def _png_header(width: int, height: int) -> bytes:
+    """A well-formed PNG whose header claims `width` x `height` (a decompression bomb)."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body)
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)  # 8-bit grayscale
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b""))
+        + chunk(b"IEND", b"")
+    )
 
 
 def load_dataset(path: Path = DATASET_FILE) -> dict[str, Any]:

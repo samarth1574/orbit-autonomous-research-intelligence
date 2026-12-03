@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import shutil
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -183,6 +184,13 @@ async def test_system_status_reports_components_without_secrets(
     assert body["worker"]["workers"] == 1
     assert body["research"]["generation_mode"] == "deterministic"
     assert body["guardrails"]["exports_require_validation"] is True
+    ocr = body["ocr"]
+    assert (ocr["engine"], ocr["languages"]) == ("tesseract", "eng")
+    if shutil.which("tesseract"):
+        assert ocr["status"] == "ok"
+        assert ocr["version"].startswith("tesseract")
+    else:
+        assert (ocr["status"], ocr["version"]) == ("unavailable", None)
     me = client.get("/api/auth/me", headers=ALICE).json()
     assert body["workspace_id"] == me["workspace"]["id"]
     # Never keys, connection strings or worker identities.

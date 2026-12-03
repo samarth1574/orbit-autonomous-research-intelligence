@@ -59,6 +59,8 @@ jobs:
       POSTGRES_USER: orbit
       POSTGRES_PASSWORD: ci-only-not-a-secret
       POSTGRES_DB: orbit_test
+      # OCR tests fail instead of skipping if Tesseract is missing.
+      ORBIT_REQUIRE_TESSERACT: "1"
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -80,6 +82,11 @@ jobs:
           version: "0.13.8"
           python-version: "3.13"
           enable-cache: true
+      - name: Install Tesseract OCR (Ubuntu package)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr
+          tesseract --version
       - name: Install locked dependencies
         run: uv sync --frozen
       - name: Lint
@@ -92,6 +99,8 @@ jobs:
         run: |
           export ORBIT_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}"
           uv run --frozen pytest
+      - name: Document AI evaluation (OCR + extraction thresholds; BLOCKED fails the job)
+        run: uv run --frozen python -m evals run --category extraction --no-db --no-record
       - name: Fail if database tests were skipped
         run: |
           export ORBIT_TEST_DATABASE_URL="postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}"
@@ -233,6 +242,8 @@ jobs:
         run: |
           test "$(docker run --rm --entrypoint id orbit-backend:local -u)" != "0"
           test "$(docker run --rm --entrypoint id orbit-web:local -u)" != "0"
+      - name: The backend image can OCR (Tesseract with English data)
+        run: docker run --rm --entrypoint tesseract orbit-backend:local --list-langs | grep -qx eng
       - name: Start the full stack
         run: docker compose up -d
       - name: Wait for the API and the web app to report healthy

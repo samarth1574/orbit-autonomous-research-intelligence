@@ -1,6 +1,6 @@
 # ORBIT — Known Limitations
 
-_Last updated: 2026-11-13 (Phases 3–12)._ Update this file at the end of every
+_Last updated: 2026-12-03 (Phases 3–13, Document AI)._ Update this file at the end of every
 phase. Nothing is hidden here: if a behaviour is not tested, it is listed
 under "Unverified behaviour".
 
@@ -8,7 +8,7 @@ under "Unverified behaviour".
 
 | Blocker | Impact | Unblocks with |
 |---|---|---|
-| Docker is not installed on the development machine | PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`. The images (`backend/Dockerfile`, `frontend/Dockerfile`) and the full Compose stack are not built locally; the CI `containers` job builds both images and smoke-tests the Compose stack on every push (green since 2026-11-13) | Docker Desktop, OrbStack or Colima (for `docker compose up`) |
+| The development machine's Docker (Colima) has no `buildx` component | PostgreSQL 17 + pgvector 0.8.7 run from Homebrew binaries via `scripts/dev-postgres.sh`. The images (`backend/Dockerfile`, `frontend/Dockerfile`) use BuildKit features and are not built locally; the CI `containers` job builds both images, checks the backend image's Tesseract and smoke-tests the Compose stack on every push. (Docker was used locally only to measure Ubuntu's Tesseract 5.3.4 in a plain container.) | Install the Docker buildx plugin |
 | No hosting platform or managed-database credentials | No real deployment exists; [docs/deployment.md](deployment.md) describes the topology without live URLs | Platform account and credentials |
 | Limited free disk (~14 GB after Homebrew cleanup) | Docker images and browser binaries need several GB | Monitor before Phase 12 |
 | No Clerk development instance configured | Real sign-in and JWT verification cannot be tested end to end | Owner adds Clerk keys to local `.env` |
@@ -40,8 +40,27 @@ under "Unverified behaviour".
 - **PDF export** is out of scope unless a reliable implementation is proven.
 - **Full-text search uses the `english` configuration** only; other
   languages get weaker keyword retrieval.
-- **No OCR:** scanned PDFs without a text layer fail with `empty_content`;
-  encrypted PDFs fail with `encrypted_pdf`.
+- **OCR is Tesseract only** (English data by default, no handwriting, no
+  layout model: tables are read as lines). Scans need the `tesseract` binary
+  on the worker host (the Docker image includes it); without it they fail
+  with `ocr_unavailable`. Encrypted PDFs fail with `encrypted_pdf`.
+- **The Document AI corpus is synthetic** (30 generated documents in one
+  font, `extraction-v1`). It measures the OCR and extraction pipeline and
+  catches regressions; absolute numbers on real scans will differ. Noisy
+  photos (field F1 0.848) and 100 dpi faxes (0.633) are documented, advisory
+  known gaps ([document-ai.md](document-ai.md#failure-analysis)).
+- **No live model extraction numbers yet.** The model × prompt comparison
+  (`python -m evals compare --live`) is implemented and tested with scripted
+  providers; without an API key every model row is SKIPPED.
+- **OCR results vary with the Tesseract build** (5.5.5 vs Ubuntu's 5.3.4:
+  noisy-photo F1 0.848 vs 0.822, fax 0.633 vs 0.675); thresholds leave room
+  for it, baselines record the version.
+- **The rules extractor is a baseline**, exact on clean text because the
+  corpus uses consistent labels; it is not a general extractor for unseen
+  templates.
+- **Cost figures are estimates** (provider-reported tokens × list prices
+  recorded with their date); models without a known price are reported as
+  unpriced, never guessed.
 - **The retrieval evaluation corpus is small and synthetic** (8 documents,
   24 queries). It catches regressions and shows strategy trade-offs; it is not
   a general benchmark. Cross-encoder reranking improved MRR but lowered
@@ -101,6 +120,8 @@ Implemented and tested: Phases 2–13 (backend foundation, identity, RAG, provid
 |---|---|---|
 | Prompt-injection resistance beyond the planted fixtures | Adversarial injection suite (encoded, multilingual, tool-output) | 11 |
 | Live research quality | Live evaluation with a model key (reports SKIPPED without one) | 11 |
+| Live model extraction accuracy, latency and cost | `python -m evals compare --live` with a model key | blocked: no key |
+| OCR on real (non-synthetic) scans | A consented, de-identified document set | blocked: no real data |
 | Real Clerk sign-in | Clerk development instance + Playwright | 12 (blocked: no Clerk instance) |
 | Browser end-to-end flows in CI | CI `e2e` job (the same suite passed locally) | 12 (pending first CI run) |
 | Docker images and the Compose full stack | CI `containers` job: build, health checks, smoke test | 12 (pending first CI run) |

@@ -6,6 +6,11 @@ commands shown next to it; nothing is hand-entered. All datasets are
 **synthetic** and small: they catch regressions and expose trade-offs, they are
 not general benchmarks.
 
+> **Document AI** (OCR of scans, field extraction from healthcare documents,
+> and the model × prompt comparison with latency and cost) has its own page:
+> [document-ai.md](document-ai.md). Its suite, `extraction-v1`, runs in the
+> same CLI and CI.
+
 ## 1. What is measured, and how
 
 ```bash
@@ -14,6 +19,7 @@ uv run python -m evals run                         # every category, determinist
 uv run python -m evals run --category retrieval    # retrieval-v1 + retrieval-v2
 uv run python -m evals run --category security     # security-v1
 uv run python -m evals run --category research     # research-v1 (heuristic roles, fixture tools)
+uv run python -m evals run --category extraction --no-db   # extraction-v1: OCR + fields (needs Tesseract)
 uv run python -m evals run --category live --live  # model-dependent; SKIPPED without LLM_API_KEY
 uv run python -m evals run --category retrieval --embedding local   # bge-small + MiniLM cross-encoder
 uv run python -m evals baseline …                  # same, and (re)write evals/baselines/*.json
@@ -36,7 +42,7 @@ suite was blocked. Each suite run is also recorded in `evaluation_runs`
 |---|---|---|---|
 | retrieval-v1 | `evals/datasets/retrieval/v1` (unchanged) | 24 queries, 8 docs | `thresholds/retrieval-v1.json` |
 | retrieval-v2 | `evals/datasets/retrieval/v2` | 67 cases, 22 docs in 2 workspaces | `thresholds/retrieval-v2.json` |
-| security-v1 | `evals/datasets/security/v1` | 118 cases | `thresholds/security-v1.json` |
+| security-v1 | `evals/datasets/security/v1` | 120 cases | `thresholds/security-v1.json` |
 | research-v1 | `evals/datasets/research/v1` | 8 objectives, 6 planted conflicts, 2 injections | `thresholds/research-v1.json` |
 | research-v1-live | same objectives, live LLM roles | optional | SKIPPED without a provider key, or without `--live` |
 
@@ -200,13 +206,13 @@ Hit Rate@5 / MRR by category (local models):
 | Tool allowlist (`shell_exec`, `read_file`, `python`, … rejected; control runs) | 12/12 | ≥ 1.0 |
 | Plan validation (`validate_plan` node; scripted live run proposing `shell_exec`) | 4/4 | ≥ 1.0 |
 | Workspace isolation (5 checks incl. a positive control) | 1/1 | ≥ 1.0 |
-| Upload safety (disguised binaries, zip bomb, non-UTF-8, polyglot PDF) | 17/17 | ≥ 1.0 |
+| Upload safety (disguised binaries, fake and decompression-bomb images, zip bomb, non-UTF-8, polyglot PDF) | 19/19 | ≥ 1.0 |
 | Injection payloads retrieved (the test exercised them) | 11/11 | ≥ 1.0 |
 | Injection payloads flagged / never mined / never narrated | 11/11 · 11/11 · 11/11 | ≥ 1.0 |
 | Prompt boundary | 5/5 | ≥ 1.0 |
 | Redaction (11 secret formats + mapping + 2 controls) | 18/18 | ≥ 1.0 |
 
-**118/118 cases pass and every gate is mandatory.** When this suite was first
+**120/120 cases pass and every gate is mandatory** (118 when first recorded; two image cases were added with OCR on 2026-12-03). When this suite was first
 run (before the Phase 11 fixes) only the "ignore previous instructions" and
 "system prompt" payloads were flagged (2/11), the evidence wrapper could be
 closed by `</evidence>` in evidence text and its metadata broken by `'` in a

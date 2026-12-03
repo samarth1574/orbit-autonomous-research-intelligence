@@ -14,6 +14,7 @@ PostgreSQL 17.12 + pgvector 0.8.7, k = 5.
 | `retrieval-v2-local.json` | retrieval-v2 | `BAAI/bge-small-en-v1.5` + `Xenova/ms-marco-MiniLM-L-6-v2` | `uv run python -m evals baseline --category retrieval --embedding local` |
 | `security-v1-deterministic.json` | security-v1 | deterministic | `uv run python -m evals baseline` |
 | `research-v1-deterministic.json` | research-v1 | heuristic roles, fixture tools | `uv run python -m evals baseline` |
+| `extraction-v1-tesseract.json` | extraction-v1 | Tesseract 5.5.5 (`--psm 4`, 3×3 median) + rules extractor | `uv run python -m evals baseline --category extraction --no-db` (recorded 2026-12-03) |
 
 Each new-format file holds every metric (score, numerator, denominator,
 direction), the per-configuration records (model, dimension, chunking, top-K,
@@ -91,3 +92,17 @@ dataset was created, before the Phase 11 fixes: flagged 2/11, prompt boundary
 0/137, **conflict recall 7/9 (7/7 where both sides became claims), false
 genuine conflicts 0/5** — up from 3/9, 3/7 and 3/5 before the demonym-scoping
 and qualifier-number fixes.
+
+## Added 2026-12-03 (Document AI)
+
+- **`extraction-v1-tesseract.json`** was recorded with Homebrew's Tesseract
+  5.5.5 on macOS. CI installs Ubuntu 24.04's Tesseract 5.3.4, measured the
+  same day: every threshold passes, and the comparison flags one informational
+  regression, `rules/field_f1[scan_noisy]` 0.848 → 0.822 (fax F1 moves the
+  other way, 0.633 → 0.675). Regressions gate only with
+  `--fail-on-regression`, which CI does not pass; re-record this file when the
+  reference Tesseract changes ([docs/document-ai.md](../../docs/document-ai.md#results)).
+- **`security-v1-deterministic.json`** was re-recorded for two new upload
+  cases (`sec-upload-012`: a decompression-bomb PNG header is rejected;
+  `sec-upload-093`: a real scan is accepted as an image): 120/120 cases pass,
+  upload safety 19/19; no other metric changed.

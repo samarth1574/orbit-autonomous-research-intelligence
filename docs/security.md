@@ -149,6 +149,38 @@ before decompression; encrypted PDFs fail safely; storage paths are built
 from IDs, never from the uploaded filename. Proof:
 `tests/test_rag_units.py`, `tests/db/test_documents_db.py`.
 
+### Scans and OCR
+
+PNG, JPEG and TIFF uploads, and PDF pages without a text layer, are read with
+Tesseract ([document-ai.md](document-ai.md)). The new decoder and subprocess
+are bounded:
+
+- **Images are validated before storage.** The magic bytes must be backed by
+  a header Pillow reads as the same format, with at most 80 M pixels
+  (`MAX_IMAGE_PIXELS`, below Pillow's own 89.5 M decompression-bomb
+  threshold so ORBIT's clear `image_too_large` applies first). A bare
+  signature, a truncated header or a well-formed header that claims
+  30 000 × 30 000 pixels is a 415 at upload (`sec-upload-003`, `-004`,
+  `-012`); a real scan named `.pdf` is accepted as an image (`sec-upload-093`).
+- **Decoding is bounded again**: per frame (multi-page TIFF, at most
+  `OCR_MAX_PAGES`) and, for PDFs, the rendered size of a page is computed from
+  its MediaBox before pdfium allocates a bitmap, so a huge page cannot
+  exhaust memory.
+- **The subprocess cannot be steered by input.** A fixed argument vector, no
+  shell, the image on stdin, a timeout (`OCR_TIMEOUT_SECONDS`), and
+  `OCR_LANGUAGES` validated against `^[a-z_]{3,16}(\+[a-z_]{3,16}){0,4}$`
+  (no flags, paths or separators). `TESSERACT_CMD` is operator
+  configuration, like `DATABASE_URL`.
+- **Recognised text is untrusted** and handled exactly like a PDF text layer
+  (chunking, injection flagging, escaped data blocks). The document API
+  returns only an OCR summary (engine, pages, confidences), never the text.
+- **No silent empty documents**: a missing binary, a timeout or an empty
+  recognition fails the document with a stable code (`ocr_unavailable`,
+  `ocr_timeout`, `ocr_page_limit`, `image_too_large`, `empty_content`).
+
+Proof: `tests/test_ocr.py`, `tests/db/test_documents_db.py`, security-v1
+upload cases.
+
 ## 7. Citation integrity and report guardrails
 
 After every synthesis attempt the validation pipeline

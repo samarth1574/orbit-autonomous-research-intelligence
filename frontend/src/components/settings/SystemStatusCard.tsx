@@ -90,6 +90,13 @@ export function SystemStatusCard() {
               <State value={status.data.research.web_search} />
               <span className="text-xs text-muted-foreground">Academic search {status.data.research.academic_search ? "enabled" : "disabled"}</span>
             </Row>
+            {status.data.ocr ? (
+              <Row label="OCR (scans)">
+                <State value={status.data.ocr.status} />
+                <Mono>{status.data.ocr.version ?? status.data.ocr.engine}</Mono>
+                <span className="text-xs text-muted-foreground">languages {status.data.ocr.languages}</span>
+              </Row>
+            ) : null}
             <Row label="Guardrails">
               <Mono>{status.data.guardrails.validator_version}</Mono>
               <Mono>{status.data.guardrails.prompt_version}</Mono>

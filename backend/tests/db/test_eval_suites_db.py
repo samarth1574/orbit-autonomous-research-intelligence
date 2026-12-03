@@ -24,6 +24,7 @@ from app.evaluation.framework import Status, SuiteResult
 from app.models.jobs import EvaluationRun
 from app.providers.embeddings import DeterministicHashEmbedding
 from app.providers.rerankers import LexicalReranker
+from tests.ocr_support import TESSERACT
 
 pytestmark = pytest.mark.db
 
@@ -144,11 +145,15 @@ def test_cli_runs_every_category_against_the_database(
     code = main(["run", "--output", str(out)])
     results = json.loads(out.read_text())
     statuses = {s["suite"]: s["status"] for s in results["suites"]}
+    # Without Tesseract the extraction suite is BLOCKED (exit 2), never passed.
+    extraction = "PASS" if TESSERACT else "BLOCKED"
     assert statuses == {
         "retrieval-v1": "PASS",
         "retrieval-v2": "PASS",
         "security-v1": "PASS",
         "research-v1": "PASS",
+        "extraction-v1": extraction,
         "research-v1-live": "SKIPPED",
+        "extraction-v1-live": "SKIPPED",
     }
-    assert code == 0 == results["exit_code"]
+    assert code == (0 if TESSERACT else 2) == results["exit_code"]

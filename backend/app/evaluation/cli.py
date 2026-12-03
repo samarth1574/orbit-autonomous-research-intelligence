@@ -4,7 +4,10 @@
     uv run python -m evals run --category retrieval         # retrieval-v1 + retrieval-v2
     uv run python -m evals run --category security
     uv run python -m evals run --category research
+    uv run python -m evals run --category extraction        # OCR + field extraction (Tesseract)
     uv run python -m evals run --category live --live       # model-dependent (paid API)
+    uv run python -m evals compare --model anthropic:claude-haiku-5-5 --live   # model x prompt
+    uv run python -m evals ocr-sweep                        # Tesseract settings grid
     uv run python -m evals run --embedding local            # local ONNX models
     uv run python -m evals baseline --category retrieval    # write evals/baselines/*.json
     uv run python -m evals generate-corpus --check          # generated corpus files up to date
@@ -19,8 +22,13 @@ results file under `evals/results/` (git-ignored).
 
 Exit codes: 0 all mandatory cases and thresholds passed; 1 a mandatory case
 or threshold failed (or a regression with `--fail-on-regression`); 2 a required
-suite was BLOCKED or the command was misused. The live suite is optional: with
-no provider key (or without `--live`) it is SKIPPED, never PASS.
+suite was BLOCKED or the command was misused. The live suites are optional:
+with no provider key (or without `--live`) they are SKIPPED, never PASS. The
+extraction suite needs no database but needs Tesseract; without it, BLOCKED.
+
+`compare` and `ocr-sweep` are experiments (app/evaluation/experiments.py):
+they print a Markdown table and write JSON to `evals/results/`, and exit 0
+unless the command was misused or OCR is unavailable (2).
 """
 
 from __future__ import annotations
@@ -43,16 +51,25 @@ from app.core.config import (
     Settings,
     get_settings,
 )
+from app.evaluation import experiments, research_suite, security
+from app.evaluation import extraction_suite as extraction
 from app.evaluation import framework as F
 from app.evaluation import metrics as M
-from app.evaluation import research_suite, security
 from app.evaluation import retrieval as v1
 from app.evaluation import retrieval_v2 as v2
-from app.providers.base import EmbeddingProvider, ProviderError, Reranker
-from app.providers.registry import build_embedding_provider, build_llm_provider, build_reranker
+from app.extraction.llm import DEFAULT_PROMPT_VERSION
+from app.providers.base import EmbeddingProvider, ModelRole, ProviderError, Reranker
+from app.providers.pricing import load_prices
+from app.providers.registry import (
+    build_embedding_provider,
+    build_llm_provider,
+    build_reranker,
+    model_for_role,
+)
+from app.rag.ocr import build_ocr_engine, ocr_options
 from app.rag.retrieval import RetrievalStrategy
 
-CATEGORIES = ("retrieval", "security", "research", "live")
+CATEGORIES = ("retrieval", "security", "research", "extraction", "live")
 
 
 @dataclass
@@ -237,17 +254,62 @@ async def suite_live(ctx: Context) -> F.SuiteResult:
     return result
 
 
+async def suite_extraction(ctx: Context) -> F.SuiteResult:
+    return await extraction.evaluate_extraction(
+        ocr=build_ocr_engine(ctx.settings),
+        options=ocr_options(ctx.settings),
+        thresholds_file=ctx.thresholds_dir / "extraction-v1.json",
+        profile="tesseract",
+    )
+
+
+async def suite_extraction_live(ctx: Context) -> F.SuiteResult:
+    name = "extraction-v1-live"
+    reason = live_skip_reason(ctx.settings, ctx.allow_live)
+    if reason:
+        return F.SuiteResult(
+            name, "live", extraction.DATASET_VERSION, optional=True, skipped_reason=reason
+        )
+    try:
+        llm = build_llm_provider(ctx.settings)
+        model = model_for_role(ctx.settings, ModelRole.SYNTHESIS)
+    except ProviderError as exc:
+        result = _blocked(name, "live", extraction.DATASET_VERSION, type(exc).__name__)
+        result.optional = True
+        return result
+    if llm is None:  # pragma: no cover - live_skip_reason rejects deterministic mode
+        raise RuntimeError("no live provider")
+    config = f"llm:{DEFAULT_PROMPT_VERSION}"
+    return await extraction.evaluate_extraction(
+        ocr=build_ocr_engine(ctx.settings),
+        options=ocr_options(ctx.settings),
+        thresholds_file=ctx.thresholds_dir / "extraction-v1.json",
+        profile="live",
+        extractors={
+            config: extraction.llm_extractor(llm, model, prompt_version=DEFAULT_PROMPT_VERSION)
+        },
+        suite=name,
+        category="live",
+        optional=True,
+        concurrency=4,
+        provider_info={"llm": f"{llm.name}:{model}", "prompt": DEFAULT_PROMPT_VERSION},
+    )
+
+
 SuiteFn = Callable[[Context], Awaitable[F.SuiteResult]]
 SUITES: dict[str, list[tuple[str, SuiteFn]]] = {
     "retrieval": [("retrieval-v1", suite_retrieval_v1), ("retrieval-v2", suite_retrieval_v2)],
     "security": [("security-v1", suite_security)],
     "research": [("research-v1", suite_research)],
-    "live": [("research-v1-live", suite_live)],
+    "extraction": [("extraction-v1", suite_extraction)],
+    "live": [("research-v1-live", suite_live), ("extraction-v1-live", suite_extraction_live)],
 }
 
 
 def suite_profile(result: F.SuiteResult, ctx: Context) -> str:
-    return ctx.profile if result.category == "retrieval" else "deterministic"
+    if result.category == "retrieval":
+        return ctx.profile
+    return "tesseract" if result.category == "extraction" else "deterministic"
 
 
 # --- plumbing ----------------------------------------------------------------------------
@@ -350,7 +412,11 @@ def write_baselines(report: F.RunReport, args: argparse.Namespace, ctx_profile: 
             continue
         if result.suite == "retrieval-v1" and not args.include_v1:
             continue  # frozen legacy baselines (see evals/baselines/README.md)
-        profile = ctx_profile if result.category == "retrieval" else "deterministic"
+        if result.category == "live":
+            continue  # live results depend on a paid provider; they are not baselines
+        profile = {"retrieval": ctx_profile, "extraction": "tesseract"}.get(
+            result.category, "deterministic"
+        )
         path = Path(args.baselines_dir) / f"{result.suite}-{profile}.json"
         F.write_json(F.baseline_payload(result), path)
         written.append(path)
@@ -394,18 +460,88 @@ def _parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="also rewrite the frozen retrieval-v1 baselines",
             )
-    gen = sub.add_parser("generate-corpus", help="(re)generate the retrieval-v2 generated files")
+    gen = sub.add_parser(
+        "generate-corpus", help="(re)generate the retrieval-v2 and extraction-v1 generated files"
+    )
     gen.add_argument("--check", action="store_true", help="exit 1 if the files are stale")
+    cmp = sub.add_parser("compare", help="compare extractors: rules vs models x prompts")
+    cmp.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        metavar="PROVIDER:MODEL",
+        help="e.g. anthropic:claude-haiku-5-5 (repeatable)",
+    )
+    cmp.add_argument(
+        "--prompt",
+        action="append",
+        choices=experiments.PROMPT_CHOICES,
+        help=f"prompt version (repeatable; default {', '.join(experiments.PROMPT_CHOICES)})",
+    )
+    cmp.add_argument(
+        "--effort",
+        action="append",
+        choices=experiments.EFFORT_CHOICES,
+        help="Claude effort level (repeatable; default: the adapter's default)",
+    )
+    cmp.add_argument("--live", action="store_true", help="allow paid model calls")
+    cmp.add_argument("--concurrency", type=int, default=4)
+    cmp.add_argument("--limit", type=int, help="only the first N documents")
+    cmp.add_argument("--prices", type=Path, help="JSON file with extra model prices")
+    cmp.add_argument("--output", type=Path, help="JSON results path")
+    cmp.add_argument("--markdown", type=Path, help="also write the table to this file")
+    sweep = sub.add_parser("ocr-sweep", help="Tesseract PSM x median filter grid (rules extractor)")
+    sweep.add_argument("--output", type=Path, help="JSON results path")
+    sweep.add_argument("--markdown", type=Path, help="also write the table to this file")
     return parser
+
+
+def _experiment(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    settings = get_settings()
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    if args.command == "compare":
+        try:
+            models = [experiments.ModelSpec.parse(raw) for raw in args.model]
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.concurrency <= 0 or (args.limit is not None and args.limit <= 0):
+            parser.error("--concurrency and --limit must be positive")
+        report = asyncio.run(
+            experiments.compare(
+                settings,
+                models=models,
+                prompts=args.prompt or list(experiments.PROMPT_CHOICES),
+                efforts=args.effort or [None],
+                allow_live=args.live,
+                concurrency=args.concurrency,
+                prices=load_prices(args.prices) if args.prices else None,
+                limit=args.limit,
+            )
+        )
+        table = experiments.format_comparison(report)
+    else:
+        report = asyncio.run(experiments.ocr_sweep(settings))
+        table = experiments.format_sweep(report)
+    print(table)
+    output = args.output or F.RESULTS_DIR / f"{stamp}-{args.command}.json"
+    F.write_json(report, output)
+    print(f"results: {_display(Path(output))}")
+    if args.markdown:
+        args.markdown.parent.mkdir(parents=True, exist_ok=True)
+        args.markdown.write_text(table + "\n", encoding="utf-8")
+    return 2 if report.get("status") == "BLOCKED" else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.command in ("compare", "ocr-sweep"):
+        return _experiment(args, parser)
     if args.command == "generate-corpus":
-        from evals.corpus_v2 import write_or_check
+        from evals import corpus_v2, extraction_corpus
 
-        stale = write_or_check(check=args.check)
+        stale = corpus_v2.write_or_check(check=args.check)
+        stale += extraction_corpus.write_or_check(check=args.check)
         if args.check:
             print("generated corpus files up to date" if not stale else f"stale: {stale}")
             return 1 if stale else 0

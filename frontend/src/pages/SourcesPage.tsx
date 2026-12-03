@@ -2,6 +2,7 @@ import { FileUp, Library, Search, Trash, Upload } from "lucide-react";
 import { useId, useRef, useState, type DragEvent } from "react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
+import { OcrBadge } from "@/components/sources/OcrBadge";
 import { EmptyState, ErrorState, LoadingState, Notice } from "@/components/states/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,12 +24,16 @@ const MEDIA_LABELS: Record<string, string> = {
   "text/plain": "Text",
   "text/markdown": "Markdown",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX",
+  "image/png": "PNG scan",
+  "image/jpeg": "JPEG scan",
+  "image/tiff": "TIFF scan",
 };
 
 function uploadErrorMessage(error: unknown): string {
   if (!isApiError(error)) return "Upload failed.";
   if (error.status === 409 && error.hasIssue("duplicate_document")) return "This exact file is already in your workspace.";
   if (error.status === 413) return "The file is larger than the server's upload limit.";
+  if (error.status === 415 && error.hasIssue("image_too_large")) return "This image is too large to read (the limit is 80 megapixels).";
   if (error.status === 415) return "The file content is not an allowed type (detected from its bytes, not its name).";
   if (error.status === 429) return "Upload rate limit reached for this workspace. Try again later.";
   return error.message;
@@ -68,7 +73,7 @@ function UploadCard() {
     <Card>
       <CardHeader
         title="Upload a document"
-        description={`PDF, text, Markdown or DOCX up to ${formatNumber(config.maxUploadMb)} MB. Files are parsed, chunked and embedded for retrieval in this workspace only.`}
+        description={`PDF, text, Markdown, DOCX or scanned images (PNG, JPEG, TIFF; read with OCR) up to ${formatNumber(config.maxUploadMb)} MB. Files are parsed, chunked and embedded for retrieval in this workspace only.`}
         icon={<FileUp />}
       />
       <CardContent className="space-y-4">
@@ -283,7 +288,10 @@ function DocumentLibrary() {
                       <p className="truncate font-medium text-foreground">{doc.title}</p>
                       <p className="truncate text-xs text-muted-foreground">{doc.original_filename}</p>
                     </td>
-                    <td className="px-3 py-3 text-muted-foreground">{MEDIA_LABELS[doc.media_type] ?? doc.media_type}</td>
+                    <td className="px-3 py-3 text-muted-foreground">
+                      {MEDIA_LABELS[doc.media_type] ?? doc.media_type}
+                      <OcrBadge ocr={doc.ocr} />
+                    </td>
                     <td className="px-3 py-3 text-right whitespace-nowrap tabular">{formatBytes(doc.size_bytes)}</td>
                     <td className="px-3 py-3 text-right whitespace-nowrap tabular">{formatNumber(doc.page_count)}</td>
                     <td className="px-3 py-3 text-right whitespace-nowrap tabular">{formatNumber(doc.chunk_count)}</td>

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from sqlalchemy.pool import NullPool
 
 from app.auth.principal import WorkspaceScope
-from app.core.config import Settings
+from app.core.config import OcrEngineKind, Settings
 from app.main import create_app
 from app.models.documents import DocumentChunk, Source
 from app.models.jobs import Job, JobKind
@@ -22,6 +22,7 @@ from app.rag.retrieval import RetrievalStrategy
 from app.workers.handlers import IngestionHandler
 from app.workers.runner import Worker
 from tests.db.conftest import as_user
+from tests.ocr_support import requires_tesseract, text_image
 from tests.rag_fixtures import MARKDOWN_DOC, make_docx, make_encrypted_pdf, make_pdf
 
 pytestmark = pytest.mark.db
@@ -254,6 +255,51 @@ async def test_unparseable_documents_fail_with_a_safe_code(
     assert (document["status"], document["error_code"]) == ("failed", "encrypted_pdf")
 
 
+@requires_tesseract
+async def test_a_scanned_upload_is_recognised_with_an_ocr_summary(
+    client: TestClient, app: FastAPI, engine: AsyncEngine
+) -> None:
+    scan = text_image(["Prior authorization request", "Member ID: XKP482913077", "CPT: 72148"])
+    response = upload(client, ALICE, "fax-cover.png", scan)
+    assert response.status_code == 202
+    assert response.json()["document"]["media_type"] == "image/png"
+    text_id = upload(client, ALICE, "notes.txt", HEALTH_TEXT.encode()).json()["document"]["id"]
+    await drain(app, engine)
+
+    document = client.get(
+        f"/api/documents/{response.json()['document']['id']}", headers=ALICE
+    ).json()
+    assert document["status"] == "ready"
+    assert document["chunk_count"] >= 1
+    ocr = document["ocr"]
+    assert ocr["engine"].startswith("tesseract")
+    assert ocr["pages"] == [1]
+    assert ocr["mean_confidence"] > 0.8
+    assert ocr["low_confidence_pages"] == []
+    assert "XKP482913077" not in str(ocr)  # a summary, never the recognised text
+    assert client.get(f"/api/documents/{text_id}", headers=ALICE).json()["ocr"] is None
+    async with engine.connect() as conn:
+        chunks = (
+            await conn.execute(
+                select(DocumentChunk.text).where(DocumentChunk.document_id == document["id"])
+            )
+        ).scalars()
+        assert any("XKP482913077" in chunk for chunk in chunks)
+
+
+async def test_scans_fail_with_a_clear_code_when_ocr_is_disabled(
+    rag_settings: Settings, engine: AsyncEngine
+) -> None:
+    app = create_app(rag_settings.model_copy(update={"ocr_engine": OcrEngineKind.NONE}))
+    with TestClient(app) as client:
+        doc_id = upload(client, ALICE, "scan.png", text_image(["Member ID: A1"])).json()[
+            "document"
+        ]["id"]
+        await drain(app, engine)
+        document = client.get(f"/api/documents/{doc_id}", headers=ALICE).json()
+    assert (document["status"], document["error_code"]) == ("failed", "ocr_unavailable")
+
+
 # --- retrieval ---------------------------------------------------------------------
 
 
@@ -352,7 +398,7 @@ async def test_an_unexpected_parser_error_fails_the_document_safely(
     """Audit M6: a parser bug or hostile file must not leave a document `processing`."""
     from app.rag import ingestion
 
-    def broken_parser(media_type: str, data: bytes) -> object:
+    def broken_parser(media_type: str, data: bytes, **_: object) -> object:
         raise RecursionError("pathological document")
 
     monkeypatch.setattr(ingestion, "parse_document", broken_parser)

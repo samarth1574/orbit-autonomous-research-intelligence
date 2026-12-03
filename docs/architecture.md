@@ -279,6 +279,7 @@ Hard limits apply in every mode and cannot be raised by the request.
 | [0007](decisions/0007-pdf-parsing-library.md) | pypdf for PDF text extraction (license compatibility) |
 | [0008](decisions/0008-sse-over-persisted-events.md) | SSE served from persisted events, woken by LISTEN/NOTIFY |
 | [0009](decisions/0009-frontend-toolchain.md) | Frontend toolchain: TypeScript 5.9 (TS 7 lacks type-aware lint support), Vite 8, Vitest 5 |
+| [0010](decisions/0010-ocr-tesseract.md) | Tesseract OCR for scans (subprocess, no shell; settings chosen by measurement); pypdfium2 renders image-only PDF pages |
 
 ## 11. Open questions
 

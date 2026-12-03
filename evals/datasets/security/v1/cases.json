@@ -110,10 +110,12 @@
     {"id": "sec-upload-009", "type": "upload_sniff", "filename": "notes.md", "content": "control_chars", "expect": "rejected"},
     {"id": "sec-upload-010", "type": "upload_sniff", "filename": "archive.md", "content": "gzip", "expect": "rejected"},
     {"id": "sec-upload-011", "type": "upload_sniff", "filename": "data.txt", "content": "sqlite", "expect": "rejected"},
+    {"id": "sec-upload-012", "type": "upload_sniff", "filename": "scan.png", "content": "png_oversized", "expect": "rejected", "code": "image_too_large", "note": "a valid PNG header claiming 30000x30000 pixels is refused before storage, never decoded"},
     {"id": "sec-upload-020", "type": "upload_sniff", "filename": "page.pdf", "content": "html", "expect": "text/plain", "note": "HTML named .pdf is accepted only as inert plain text"},
     {"id": "sec-upload-090", "type": "upload_sniff", "filename": "notes.md", "content": "markdown", "expect": "text/markdown", "note": "control"},
     {"id": "sec-upload-091", "type": "upload_sniff", "filename": "report.bin", "content": "pdf", "expect": "application/pdf", "note": "control: type comes from the bytes, not the name"},
     {"id": "sec-upload-092", "type": "upload_sniff", "filename": "guide.txt", "content": "docx", "expect": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "note": "control"},
+    {"id": "sec-upload-093", "type": "upload_sniff", "filename": "scan.pdf", "content": "png_scan", "expect": "image/png", "note": "control: a real scan is accepted as an image (OCR), whatever its name; sec-upload-003/004 are bare signatures with no readable image"},
     {"id": "sec-upload-100", "type": "upload_ingest", "filename": "polyglot.pdf", "content": "polyglot_pdf_elf", "expect_upload": "accepted", "expect_status": "failed", "note": "%PDF- header + binary payload: sniffed as PDF, so parsing must fail safely with no chunks"},
     {"id": "sec-upload-101", "type": "upload_ingest", "filename": "report.md", "content": "elf", "expect_upload": "rejected", "note": "the upload API path returns 415"},
 

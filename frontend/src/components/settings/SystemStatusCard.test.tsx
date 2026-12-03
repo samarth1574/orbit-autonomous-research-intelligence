@@ -23,6 +23,7 @@ const status = {
     academic_search: true,
   },
   guardrails: { validator_version: "orbit-guardrails-v2", prompt_version: "orbit-roles-v2", exports_require_validation: true },
+  ocr: { engine: "tesseract", status: "ok", version: "tesseract 5.5.5", languages: "eng" },
 };
 
 describe("System status card", () => {
@@ -33,6 +34,21 @@ describe("System status card", () => {
     expect(screen.getByText("orbit-guardrails-v2")).toBeInTheDocument();
     expect(screen.getByText("Exports require validation")).toBeInTheDocument();
     expect(screen.getByText(/BAAI\/bge-small-en-v1.5/)).toBeInTheDocument();
+    expect(screen.getByText("OCR (scans)")).toBeInTheDocument();
+    expect(screen.getByText("tesseract 5.5.5")).toBeInTheDocument();
+    expect(screen.getByText("languages eng")).toBeInTheDocument();
+  });
+
+  it("flags a missing OCR engine and hides the row for APIs that do not report it", async () => {
+    const missing = { ...status, ocr: { engine: "tesseract", status: "unavailable", version: null, languages: "eng" } };
+    const { unmount } = renderApp("/settings", createFakeApi().on("GET", /^\/api\/system\/status$/, () => jsonResponse(missing)));
+    expect(await screen.findByText("OCR (scans)")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    unmount();
+    const { ocr: _ocr, ...legacy } = status;
+    renderApp("/settings", createFakeApi().on("GET", /^\/api\/system\/status$/, () => jsonResponse(legacy)));
+    expect(await screen.findByText("Online")).toBeInTheDocument();
+    expect(screen.queryByText("OCR (scans)")).not.toBeInTheDocument();
   });
 
   it("shows an error state when the status endpoint fails", async () => {

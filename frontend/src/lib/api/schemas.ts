@@ -81,6 +81,16 @@ export const systemStatusSchema = z.object({
     web_search: z.enum(["configured", "not_configured"]),
     academic_search: z.boolean(),
   }),
+  // Older APIs did not report OCR; treat that as unknown rather than failing the card.
+  ocr: z
+    .object({
+      engine: z.enum(["tesseract", "none"]),
+      status: z.enum(["ok", "unavailable", "disabled"]),
+      version: nullableString,
+      languages: z.string(),
+    })
+    .nullable()
+    .default(null),
   guardrails: z.object({ validator_version: z.string(), prompt_version: z.string(), exports_require_validation: z.boolean() }),
 });
 export type SystemStatus = z.infer<typeof systemStatusSchema>;
@@ -485,6 +495,14 @@ export type ProvenanceGraph = z.infer<typeof provenanceGraphSchema>;
 export const documentStatusSchema = z.enum(["pending", "processing", "ready", "failed"]);
 export type DocumentStatus = z.infer<typeof documentStatusSchema>;
 
+export const ocrSummarySchema = z.object({
+  engine: z.string(),
+  pages: z.array(z.number().int()),
+  mean_confidence: z.number().nullable(),
+  low_confidence_pages: z.array(z.number().int()),
+});
+export type OcrSummary = z.infer<typeof ocrSummarySchema>;
+
 export const documentSchema = z.object({
   id,
   title: z.string(),
@@ -498,6 +516,7 @@ export const documentSchema = z.object({
   source_id: nullableString,
   created_at: timestamp,
   updated_at: nullableTimestamp,
+  ocr: ocrSummarySchema.nullable().default(null),
 });
 export type OrbitDocument = z.infer<typeof documentSchema>;
 export const documentPageSchema = pageSchema(documentSchema);

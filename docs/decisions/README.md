@@ -27,6 +27,7 @@ supersedes the old one.
 | [0007](0007-pdf-parsing-library.md) | pypdf for PDF text extraction | Accepted |
 | [0008](0008-sse-over-persisted-events.md) | SSE served from persisted research events | Accepted |
 | [0009](0009-frontend-toolchain.md) | Frontend toolchain: TypeScript 5.9, Vite 8, Vitest 5, 7-day release cooldown | Accepted |
+| [0010](0010-ocr-tesseract.md) | Tesseract OCR (subprocess, measured settings) for scanned uploads; pypdfium2 rendering | Accepted |
 
 ## Template
 

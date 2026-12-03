@@ -1,11 +1,14 @@
 # ORBIT — Project Status
 
-_Last updated: 2026-11-14_
+_Last updated: 2026-12-03_
 
 ## Current phase
 
-All phases are complete. Feature development is frozen at the release commit;
-see the [final engineering audit](docs/final-engineering-audit.md).
+Phases 0–13 are complete (release audited in the
+[final engineering audit](docs/final-engineering-audit.md)). Phase 14, a
+post-release Document AI extension (OCR, field-extraction evaluation, model ×
+prompt comparison with latency and cost), is done; its live model numbers are
+blocked on an API key. See [docs/document-ai.md](docs/document-ai.md).
 
 | Phase | Status |
 |---|---|
@@ -23,13 +26,14 @@ see the [final engineering audit](docs/final-engineering-audit.md).
 | 11 — Guardrails and evaluation | Done |
 | 12 — Production and release | Done (real deployment blocked: no hosting credentials) |
 | 13 — Independent final audit | Done (0 critical, 0 open high) |
+| 14 — Document AI extension | Done (live model comparison blocked: no API key) |
 
 ## Repository
 
 | Item | Value |
 |---|---|
 | Remote | https://github.com/samarth1574/orbit-autonomous-research-intelligence (private; see the "making the repository public" appendix in `IMPLEMENTATION_PLAN.md`) |
-| Local path | `~/Orbit` |
+| Local path | `~/Desktop/orbit` (fresh clone; the earlier `~/Orbit` checkout no longer exists) |
 | Branch | `main` (milestones pushed to `main`; the local `completion/phase-11-13` branch mirrors it) |
 | Backed up on GitHub | Verified with `scripts/repo-health-check.sh` after every push |
 | Commit identity | `samarth1574` only; no co-author or tool attribution lines |
@@ -124,6 +128,16 @@ see the [final engineering audit](docs/final-engineering-audit.md).
 - **Phase 13:** independent audit of the whole codebase — 5 high, 12 medium,
   9 low findings and 21 false doc claims; all high and low fixed, 11 medium
   fixed and M12 mitigated, every fix with a regression test where practical.
+- **Phase 14 (Document AI):** Tesseract OCR for image uploads and image-only
+  PDF pages with per-page confidence; upload-time image validation
+  (decompression bombs rejected before storage, two new security cases);
+  the synthetic `extraction-v1` corpus (30 healthcare documents × 4 capture
+  conditions) and gated suite; rules baseline (F1 0.892 overall, 0
+  hallucinations, 3/3 injections resisted) and a structured-output LLM
+  extractor with two prompt versions; `python -m evals compare` (model ×
+  prompt × effort, latency, tokens, cost) and `ocr-sweep`; per-call model
+  latency and cost in research tasks and the UI; Tesseract in the Docker
+  image and CI. Measured on Tesseract 5.5.5 and on Ubuntu's 5.3.4 (CI).
 
 ## Phase 11–13 commit log
 
@@ -138,6 +152,7 @@ see the [final engineering audit](docs/final-engineering-audit.md).
 | `728f08b` | Audit: five high-severity fixes |
 | `930044c` | Audit: medium and low fixes |
 | release commit | Docs corrected, audit report, final quality report |
+| Document AI commit (`git log --grep "Document AI"`) | Phase 14: OCR, extraction evaluation, model comparison, cost accounting |
 
 ## Last verification
 
@@ -149,22 +164,33 @@ PostgreSQL (no DB test skipped; live/local-model tests SKIPPED with reasons),
 the evaluation suites (live SKIPPED: no key), frontend typecheck/lint/tests/
 build, Playwright E2E, and the container build + Compose smoke test (CI).
 
+Phase 14 (2026-12-03, locally; CI on its commit): ruff, ruff format, mypy
+strict (187 files); backend tests with PostgreSQL and
+`ORBIT_REQUIRE_TESSERACT=1` (801 passed; 13 live / opt-in / optional-extra
+tests skipped); `python -m evals run --category extraction --no-db` (PASS on
+Tesseract 5.5.5 and on Ubuntu's 5.3.4); `security-v1` 120/120; frontend
+typecheck, lint, 106 tests, build. The release report in `release/` records
+the Phase 13 release commit and was not regenerated.
+
 ## Not verified (blocked on credentials or infrastructure)
 
-Live LLM research and the live evaluation suite; real Clerk sign-in and two
-live identities; Brave and keyless Semantic Scholar against the real APIs; a
-cloud deployment; local container runs (no Docker; CI covers them). See
+Live LLM research and the live evaluation suites (research and extraction);
+the live model × prompt extraction comparison; OCR on real, non-synthetic
+scans; real Clerk sign-in and two live identities; Brave and keyless Semantic
+Scholar against the real APIs; a cloud deployment; local image builds (no
+Docker buildx; CI builds and smoke-tests them). See
 [known limitations](docs/known-limitations.md).
 
 ## Environment
 
 | Tool | Status |
 |---|---|
-| OS | macOS 14.5, Apple silicon |
-| Python / uv | 3.13.1 / 0.13.8 |
+| OS | macOS 27.2.1, Apple silicon (Phases 0–13 ran on macOS 14.5) |
+| Python / uv | 3.12.16 / 0.13.12 locally (CI: 3.13 / 0.13.8) |
 | PostgreSQL | 17.12 + pgvector 0.8.7 (Homebrew) via `scripts/dev-postgres.sh` on localhost:54329; CI: `pgvector/pgvector:pg17` |
 | Node.js / pnpm | 25.3.0 locally (the project pins Node 26 LTS in `.nvmrc` and CI) / 10.28.0 |
-| Docker | Not installed (images and the Compose stack are built and smoke-tested in CI only) |
+| Docker | Colima without buildx: images and the Compose stack are built and smoke-tested in CI only; a plain container was used to measure Ubuntu's Tesseract 5.3.4 |
+| Tesseract | 5.5.5 (Homebrew) locally; 5.3.4 (Ubuntu 24.04 package) in CI; Debian's package in the backend image |
 | Playwright | 1.65.0, Chromium 1254 (installed locally for the E2E run) |
 
 ## Deviations from the brief
@@ -188,8 +214,12 @@ cloud deployment; local container runs (no Docker; CI covers them). See
 
 ## Next exact action
 
-None required for the release. Optional, with credentials: set an Anthropic
-key and run `python -m evals run --category live --live`; configure a Clerk
+Measure live extraction: put `ANTHROPIC_API_KEY` in the environment (or
+`.env`) and run `cd backend && uv run python -m evals compare --live --model
+anthropic:claude-haiku-5-5 --model anthropic:claude-sonnet-5-5 --markdown
+../evals/results/compare.md`, then record the table in
+[docs/document-ai.md](docs/document-ai.md). Optional, with credentials: run
+`python -m evals run --category live --live`; configure a Clerk
 development instance and run the Playwright suite in Clerk mode; deploy
 following [docs/deployment.md](docs/deployment.md); then follow the
 "making the repository public" appendix in `IMPLEMENTATION_PLAN.md`.

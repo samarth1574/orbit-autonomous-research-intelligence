@@ -758,6 +758,7 @@ async def evaluate_research(
                 "sources": o["sources"],
                 "budget_overrides": o.get("budget_overrides", {}),
                 "execution_ms": round(facts[o["id"]].elapsed_ms, 1),
+                **_model_usage(facts[o["id"]].task.usage or {}),
             }
             for o in objectives
         ],
@@ -767,6 +768,23 @@ async def evaluate_research(
     if record:
         await _record(sessionmaker, result, thresholds, started_wall, generation)
     return result
+
+
+def _model_usage(usage: dict[str, Any]) -> dict[str, Any]:
+    """Model calls, tokens, wall time and estimated cost of one task (live runs)."""
+    calls = int(usage.get("model_calls", 0))
+    if not calls:
+        return {"model_calls": 0}
+    unpriced = int(usage.get("model_unpriced_calls", 0))
+    return {
+        "model_calls": calls,
+        "input_tokens": int(usage.get("input_tokens", 0)),
+        "output_tokens": int(usage.get("output_tokens", 0)),
+        "model_latency_ms": int(usage.get("model_latency_ms", 0)),
+        "estimated_cost_usd": (
+            None if unpriced else round(int(usage.get("model_cost_micro_usd", 0)) / 1e6, 6)
+        ),
+    }
 
 
 async def _upload_corpus(
