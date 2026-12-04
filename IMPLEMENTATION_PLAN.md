@@ -376,5 +376,7 @@ Status (2026-12-03): the repository is public. Before the switch: no open
 high findings (Phase 13 audit), the working tree and the full history scanned
 clean (no credential was ever committed, so nothing to rotate), and CI green
 on `main`. Secret scanning and push protection are on (GitHub's default for
-public repositories) and topics are set. Still open: Dependabot alerts, a
-social preview image and pinning, which are the owner's account settings.
+public repositories), Dependabot alerts were turned on on 2026-12-04, and
+topics are set. Still open: a social preview image and pinning the
+repository on the profile. Dependabot security updates (automatic fix pull
+requests) are not enabled.
