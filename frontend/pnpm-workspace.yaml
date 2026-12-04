@@ -9,3 +9,12 @@ minimumReleaseAge: 10080
 
 # No dependency needs an install script; keep them all disabled.
 onlyBuiltDependencies: []
+
+# Security overrides for transitive dev dependencies (ESLint's file matching).
+# minimatch <= 11.0.7: GHSA-g3hv-75wg-m249 (ReDoS via globparts amplification)
+# and GHSA-c859-jr93-m5j4 (escape() matches more or less than the literal).
+# No 10.x release is patched, so ESLint's ^10 ranges are lifted to 11.0.9, the
+# newest patched release outside the cooldown; lint, tests and the build
+# confirm ESLint still works. Remove once ESLint depends on a patched version.
+overrides:
+  minimatch@10: 11.0.9
